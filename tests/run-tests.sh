@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Run the fixtures in this directory against the programs and
 # report how many passed.  With -v, also announce each test and its
 # outcome as it goes.  With -o, do that and also show what each program
