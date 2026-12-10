@@ -1,0 +1,313 @@
+# PLAN.md
+
+Plan for moving rope functionality that the projects using `Ropes`
+have written for themselves into `Ropes.Mod`.
+
+## Background
+
+On 2026-12-10, every Oberon project under `~/Repos/Oberon` and
+`~/Repos/RPG/Tools` that imports `Ropes` was surveyed for rope helpers
+that belong in the module itself. Seven projects import it:
+
+- `~/Repos/Oberon/podoc`
+- `~/Repos/Oberon/mppic`
+- `~/Repos/RPG/Tools/obesm2_fmt2`, `pobesm2_fmt2` and `besm2_cg_po`.
+  Their shared modules (`Besm2Text`, `Besm2Layout`, `Besm2Out`, ...)
+  are copies of each other: identical in `pobesm2_fmt2` and
+  `besm2_cg_po`, and older voc forks in `obesm2_fmt2`. So each helper
+  below exists three times.
+- `~/Repos/RPG/Tools/ova_fmt_po` and `ova_cg_po`. Their shared modules
+  (`OvaText`, `OvaCommon`, `OvaInline`, `OvaOut`, `OvaEntities`) are
+  identical, so each helper exists twice.
+
+`Besm2Text.Mod` calls itself "what this program needs of text that
+Ropes doesn't have", which says a lot about what this plan is for.
+
+Call counts were taken with `grep` and are approximate. Line numbers
+are from the survey and will drift.
+
+## Conventions every new operation follows
+
+These come from `AGENTS.md`:
+
+- Positions are 0-based, out-of-range arguments clamp, "not found" is
+  -1, and the empty rope is NIL.
+- Operations are plain procedures, never type-bound.
+- Callbacks are procedure types.
+- No `Fetch` per character. Walk leaves with `StartWalk`/`NextLeaf`,
+  `IterateChunks` or `Blit`.
+- Guard every `LONGINT` sum against overflow.
+
+For each new operation:
+
+1. Write a doc comment and add the operation to the module comment's
+   list.
+2. Add `RopeTest` checks against a naive `Fetch` oracle. Cover
+   left-deep, right-deep and `Balance`d trees built from leaves longer
+   than `ShortLeafLength`.
+3. Prove each check can fail by planting the bug and watching the
+   exit status.
+4. Add a `RopeTool` command where the arguments can be given as
+   strings.
+5. Regenerate `tests/rope-selftest.test`, `rope-help.test` and
+   `rope-unknown-command.test` from real runs.
+6. Run `make test`, `make -f pocGNUmakefile test-poc` and
+   `make install`. Then run `make -f pocGNUmakefile install`, so the
+   other repos see the change.
+
+## Phase 1: Fix `Trim` in Ropes itself
+
+`TrimLeft` and `TrimRight` (`Ropes.Mod:1701`, `:1711`) are
+`Fetch`-per-character loops. That breaks the module's own rule.
+
+- [ ] Add a module-level whitespace `CharSet` holding space, tab, LF,
+      FF and CR, initialised in the module body.
+- [ ] Rewrite `TrimLeft` with `IndexSet(r, ws, FALSE, 0)` and
+      `TrimRight` with `RIndexSet(r, ws, FALSE, Length(r))`.
+- [ ] Add `TrimSet*`, `TrimLeftSet*` and `TrimRightSet*`, each taking
+      `(r: Rope; VAR set: CharSet): Rope`, and build `Trim`/`TrimLeft`/
+      `TrimRight` on them.
+
+`TrimSet` replaces these helpers:
+
+- `Besm2Text.Trim` (×3) and `OvaText.Trim` (×2), which exist because
+  `Ropes.Trim` also strips form feeds;
+- `OvaForm.TrimLeading` and `OvaForm.TrimTrailing`;
+- the trailing-LF strippers in `OvaFmt.Mod:97` and
+  `OvaEntities.Mod:294`.
+
+## Phase 2: The four most valuable additions
+
+### 2a. `AppendString*(r: Rope; s: ARRAY OF CHAR): Rope`
+
+`Cat(r, FromString(s))`, and the string counterpart of `AppendChar`.
+It is the most duplicated helper:
+
+- `Besm2Text.Add`, with about 277 calls in `besm2_cg_po` alone, ×3
+  repos;
+- `OvaText.Add` (×2);
+- the private `CatS` copied into 7 podoc writers: PdConTeXt, PdHtml,
+  PdMdWriter, PdRoff, PdMs, PdMom and PdLout;
+- `PdShared.Add` and `PdLoutFonts.Add`;
+- `PicMetaPost.Add`, `PicTroff.Add` and `PicLexerTest.Str`.
+
+Consider also `PrependString*(s: ARRAY OF CHAR; r: Rope): Rope`. About
+14 mppic message builders are
+`Cat(Cat(FromString(a), b), FromString(c))`.
+
+### 2b. `FromInt*(n: HUGEINT): Rope`
+
+Decimal, with a leading `-` if negative and no blanks. Use `HUGEINT`
+throughout, so `MIN(HUGEINT)` needs care: negate in unsigned steps or
+special-case it, and test it. About ten implementations exist:
+
+- `PdShared.IntRope`, 53 uses;
+- `Besm2Text.Int` and `AddInt` (×3), about 76 uses;
+- `OvaText.Int` and `AddInt` (×2);
+- `Besm2Check.AddLong`;
+- `PicTroff.AddInt`, `PicIO.WriteInt` and `PicFormat.PutScientific`'s
+  digit loop;
+- `PicTablesTest.Key`.
+
+### 2c. `HasPrefix*` and `HasSuffix*(r: Rope; s: ARRAY OF CHAR): BOOLEAN`
+
+Both are leaf walks that stop at the first mismatch.
+`HasPrefix(r, "")` and `HasSuffix(r, "")` are TRUE. Consider also
+`MatchAt*(r: Rope; pos: LONGINT; s: ARRAY OF CHAR): BOOLEAN`, which
+the other two are special cases of.
+
+Prefix checks this replaces:
+
+- `PdShared.StartsWith` (a `Fetch` loop) and its wrapper in
+  PdMdWriter;
+- `PdRst.Prefix`;
+- `PdInclude.StartsInclude`;
+- `PdMs.StartsWithChar` and `PdMom.StartsWithChar`;
+- the OVA idiom `Equal(Substring(r, 0, Length(p)), p)` in
+  `OvaEntities` and `OvaFmt`;
+- `PicMetaPost`'s `"grey"` check;
+- `Besm2Upgrade.Prefix`;
+- the Viewer modules' `Find(x, "file://", 0) = 0`, which scans the
+  whole rope when the prefix is missing, in `Besm2Viewer`,
+  `OvaViewer` and `TestWindow`.
+
+Suffix checks it replaces:
+
+- `PdRst.EndsColons`;
+- the `Fetch(n-1) # 0AX` checks in `PdEq` and `PdPic`;
+- `PicTroff`'s `"BI"` check;
+- `OvaCommon.EndWithPeriod` and `OvaRst.StripParens`;
+- `TestWindow.Ends`.
+
+### 2d. `ToChars*(r: Rope): Chars`, with `Chars* = POINTER TO ARRAY OF CHAR`
+
+A new 0X-terminated copy, filled with `Blit`. Never NIL, so the empty
+rope gives a one-element array holding 0X. It replaces:
+
+- podoc's `ToBuf` in PdHtml, PdConTeXt, PdMdWriter and PdRoff (44
+  uses), and about 10 more inline `NEW` + `Blit` copies;
+- `PicIO.Chars`;
+- `Besm2Text.Chars` (×3), about 70 uses;
+- `OvaText.Chars` (×2), about 30 uses.
+
+Then also fix `PicParser.Mod:1376`, which copies a name into a fixed
+`ARRAY 4096` with `ToString` and silently cuts it short.
+
+## Phase 3: Further additions
+
+### 3a. `Join*(p: Pieces; from, n: LONGINT; sep: ARRAY OF CHAR): Rope`
+
+The inverse of `SplitArray`. Consider `JoinRope*` with a `Rope`
+separator. It replaces:
+
+- `Besm2Text.Join` (×3);
+- `OvaText.Join` and `OvaCommon.Join` (×2);
+- `OvaInline.PerksFlaws`;
+- the join loops in `Besm2Paths`, `OvaPaths` and `TestViewer`.
+
+Possibly also add `CatSep*(r: Rope; sep: ARRAY OF CHAR; s: Rope): Rope`,
+which adds `sep` only when `r` is non-empty. It covers the OVA
+accumulators: `OvaInline.Add`/`AddPart`, `OvaCommon.AddPart`/
+`AddItem`, 4 helpers ×2.
+
+### 3b. `ReplaceAll*(r: Rope; pattern: ARRAY OF CHAR; by: Rope): Rope`
+
+Built on `Find`, so linear. An empty pattern returns `r` unchanged. It
+replaces:
+
+- `PdFilters.Replace`, which compares with `Fetch` at every position;
+- `OvaRst.HtmlEscape` and `GroffEscape`;
+- `OvaForm.Dashes` and `OvaSheet`'s `--` handling;
+- `PicDump`'s and `PicMetaPost`'s quoting loops.
+
+### 3c. `PadLeft*` and `PadRight*(r: Rope; width: LONGINT; pad: CHAR): Rope`
+
+Unlike `Head` and `Tail`, these never truncate: `r` comes back as it
+is when it is already `width` long or longer. Note that `Tail` would
+cut off a number longer than `width`, so it can't be used to zero-pad.
+They replace:
+
+- `Besm2Layout.Pad`, which needs a display width, so it stays a
+  wrapper unless a width procedure is added;
+- `PicFormat.Pad` and the zero-pad in `PicFormat.Format`;
+- PdHtml's `Pad`, which runs `WHILE Len(s) < width DO
+  s := Cat(R("0"), s) END`.
+
+### 3d. A buffered builder
+
+Export the `FlushChunk` machinery that `Escape` and `ReadLine` already
+use:
+
+```
+TYPE Builder* = RECORD ... END;
+PROCEDURE StartBuilder*(VAR b: Builder);
+PROCEDURE PutChar*(VAR b: Builder; ch: CHAR);
+PROCEDURE PutString*(VAR b: Builder; s: ARRAY OF CHAR);
+PROCEDURE PutRope*(VAR b: Builder; r: Rope);
+PROCEDURE PutInt*(VAR b: Builder; n: HUGEINT);
+PROCEDURE Built*(VAR b: Builder): Rope;
+```
+
+`Built` returns NIL for an empty builder. It replaces:
+
+- `PicFormat.Builder`;
+- the per-character `AppendChar` loops in `PicLexer.Replace`,
+  `PicTroff`, `PicMetaPost`, and `FileUrl`/`DocPath` in both Viewer
+  modules.
+
+### 3e. `ParseInt*(r: Rope; from: LONGINT; VAR value: HUGEINT; VAR next: LONGINT): BOOLEAN`
+
+An optional sign, then digits. It returns FALSE with `next = from` if
+there are no digits, and also on overflow. It replaces about 7 digit
+loops that use `Fetch`:
+
+- `PicSprintf.Number` and `PicTroff.Number`;
+- `Besm2Upgrade.Number`;
+- `IsOkular` in both Viewers;
+- `PidOf` and `Field` in both cg_po test suites.
+
+### 3f. Smaller candidates, each with few callers
+
+- `Lines*(r: Rope): Pieces`, which drops a final empty line:
+  `PdMdWriter.SplitLines`, plus line walks in PdPic, PdLout,
+  `TestSpawn.Line` and `TestWindow`.
+- `Utf8Length*(r: Rope): LONGINT`, a count of UTF-8 lead bytes:
+  `Besm2Text.DisplayLength` (×3), 20 uses.
+- `Wrap*(r: Rope; width: LONGINT): Pieces`, a greedy word wrap:
+  `Besm2Layout.WordWrap` (×3).
+- `Enclose*(r: Rope; left, right: ARRAY OF CHAR): Rope`:
+  `Parenthesized`, `AddParens`, `Bold` and `Italic` in OVA.
+- `Sort*(p: Pieces; from, n: LONGINT; less: Less)`: the algorithm of
+  `Besm2Text.SortCI`, while its Latin-1 key stays in the app.
+- `LongestRun*(r: Rope; ch: CHAR): LONGINT`: `PdMdWriter.LongestRun`.
+- `CollapseBlanks*(r: Rope): Rope`: `PdEq.OneLine` and parts of
+  PdMarkdown.
+
+## Not for Ropes: companion modules or the apps themselves
+
+- **Rope-keyed hash table.** `PicTables.Mod` has nothing specific to
+  pic in it, and podoc defines `Bucket(Hash(key) MOD Size)` six times.
+  Move it to a sibling module, `RopeTables`, rather than into Ropes.
+- **UTF-8 / Latin-1 case mapping.** It exists 6 times in podoc (the
+  rope → buffer → Utf8Strings → rope pattern) and as Latin-1 folding
+  in OVA and BESM2. That would be a `RopesUtf8` module, keeping Ropes
+  ASCII-only.
+- **Percent encoding/decoding and `Unescape`**, from the Viewer
+  modules in both cg_po repos. Low priority. A companion module at
+  most.
+- **Roman numerals**: 4 copies in podoc. They belong in `PdShared`.
+- **Output sinks** (`Besm2Out`, `OvaOut`) already write leaves through
+  `IterateChunks`. They are fine where they are.
+
+## Phase 4: Migrate the callers
+
+Do this after Phases 1–3 are installed, one repo at a time, running
+that repo's own tests. Most of it is deletions: each app's private
+helper either becomes a call to Ropes or stays as a thin wrapper.
+
+Some app code should already be using what Ropes has. This needs no
+change to Ropes:
+
+- **`Ropes.Write`** for the `WriteRope`/`ShowRope` test helpers that
+  loop over `Out.Char(Fetch(..))`: three in mppic tests and two in
+  podoc tests.
+- **`ContainsPattern` or `Find`** for:
+  - `TestFiles.Holds` and the inline copy in `Refused`, which try
+    `Substring`+`Equal` at every offset;
+  - `PdTemplateContextTest.Contains` and `HasAt` (or the new
+    `MatchAt`);
+  - `PdLout.HasEnd`;
+  - the six identical OVA test `Has` wrappers.
+- **`LowercaseAscii`** for `PdMdBase.LowerRope`.
+- **`Trim`** for `PdMdWriter.Strip`, and probably for `PdRst.Trim`
+  and `TrimR`. Check first that their idea of a blank is the same as
+  Ropes'.
+- **`Make`** for `PdMdWriter.Spaces`.
+- **`FindToken`** for `PicParser.Fields` and the two identical class
+  splitters in PdOrg (`:756` and `:2434`).
+- **`RIndexChar`** for `OvaFmt.SetSourceDir` and the extension scan in
+  PdRoff (`:279`).
+- **`IndexChar`** for `PicTroff.Until`, PicSprintf's scan to `%`, and
+  `PicLexer.Replace`'s scan to `$`.
+- **`RIndexSet`** for `PicMetaPost.Num`'s trailing zeros.
+- **`MakeMapping` + `Translate`** for `NewlineToBlank` +
+  `Map` in Besm2Hmm and Besm2RawMs (×3), and for PicLexerTest's
+  `@`/newline swaps.
+- **`Blit` or `IterateChunks`** for `PdMdInline.PutRope` (31 call
+  sites), `PdInclude.PutRope` and `PdRst.CatRope`, which currently
+  copy with a `Fetch` per character.
+- **NIL instead of `FromString("")`** for the empty rope, in
+  PicFormat, PicSprintf, PicLexer, PicParser and PicInput. This is
+  style only.
+
+## Order
+
+Do the phases in order: Phase 1, Phase 2, Phase 3, then Phase 4.
+Finish each phase, including `make install` and
+`make -f pocGNUmakefile install`, before starting the next. No caller
+is migrated until Phase 4, when everything it needs is already
+installed.
+
+Record what was ported and what was skipped, with the reason, in the
+commit message. Where an addition corresponds to something in the Ada
+port (`~/Repos/Ada/Ropes`), note it in that port's `PLAN.md` too.
