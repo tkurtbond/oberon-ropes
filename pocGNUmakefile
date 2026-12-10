@@ -23,9 +23,22 @@
 # path is never compiled, so poc-build/lib/ comes first on RopeTool's library
 # path. poc warns that it hides the installed one; that's expected.
 #
-# make -f pocGNUmakefile install installs the library ropes in $(POCLIBDIR),
-# ~/.local/lib/poc by default, for each variant: a size model, with or
-# without debug information. poc puts each in <triple>/<variant>/ there.
+# RopesUtf8 is built only here, as a second library, ropesutf8, since it
+# uses pounicode, which is poc-only: the ropes library and the voc build
+# don't need pounicode. It takes pounicode from the library pounicode in
+# $(POCLIBDIR), where make install in ~/Repos/Oberon/pounicode puts it.
+# RopesUtf8Test checks it, and test-poc runs it after the fixtures: its
+# battery, then its hex mode on tests/data/utf8-case.hex, compared with
+# tests/data/utf8-case.expected, which the Ada ova_fmt's
+# test/utf8_case_check wrote, so RopesUtf8 must map as Ova_Fmt.Utf8_Case
+# does. make -f pocGNUmakefile utf8-case-data regenerates both files,
+# from $(UCD) and with $(UTF8_CASE_CHECK); build that with make test in
+# ova_fmt first.
+#
+# make -f pocGNUmakefile install installs the libraries ropes and
+# ropesutf8 in $(POCLIBDIR), ~/.local/lib/poc by default, each for each
+# variant: a size model, with or without debug information. poc puts each
+# in <triple>/<variant>/ there.
 #
 # POC selects another poc, by an absolute path, since it runs in poc-build:
 #
@@ -43,9 +56,14 @@ unexport POC_LIBRARY_PATH
 
 LIBRARY = ropes
 MODULES = Ropes
+UTF8LIBRARY = ropesutf8
+UTF8MODULES = RopesUtf8
 BUILDDIR = poc-build
 LIBDIR = $(BUILDDIR)/lib
-PROGRAMS = RopeTool RopeTest
+PROGRAMS = RopeTool RopeTest RopesUtf8Test
+
+UCD ?= /usr/share/unicode/ucd
+UTF8_CASE_CHECK ?= $(HOME)/Repos/RPG/Tools/ova_fmt/obj/test/utf8_case_check
 
 # $(call variant-flags,<variant>) gives poc's flags for a variant: O2-g gives
 # -O2 -g.
@@ -55,13 +73,18 @@ variant-flags = -$(firstword $(subst -, ,$(1))) $(if $(filter %-g,$(1)),-g)
 # each library depends on poc itself.
 POCBIN := $(shell command -v $(POC))
 
-# Only RopeTool needs ArgParser, so clean, install and uninstall don't
-# check for it. RopeTool is built under the default size model, -O2.
-ifneq ($(if $(MAKECMDGOALS),$(filter-out clean install uninstall,$(MAKECMDGOALS)),all),)
+# Only RopeTool needs ArgParser, so clean, install, uninstall and
+# utf8-case-data don't check for it. RopeTool is built under the default
+# size model, -O2. Everything but clean and uninstall needs pounicode, in
+# every variant that install builds.
+ifneq ($(if $(MAKECMDGOALS),$(filter-out clean install uninstall utf8-case-data,$(MAKECMDGOALS)),all),)
 $(if $(wildcard $(POCLIBDIR)/*/O2/argparser.library),,$(error the argparser library is not in $(POCLIBDIR); run make -f pocGNUmakefile install in ~/Repos/Oberon/ArgParser))
 endif
+ifneq ($(if $(MAKECMDGOALS),$(filter-out clean uninstall,$(MAKECMDGOALS)),all),)
+$(foreach v,$(VARIANTS),$(if $(wildcard $(POCLIBDIR)/*/$(v)/pounicode.library),,$(error the pounicode library ($(v)) is not in $(POCLIBDIR); run make install in ~/Repos/Oberon/pounicode)))
+endif
 
-.PHONY: all clean test-poc test-verbose install uninstall
+.PHONY: all clean test-poc test-verbose install uninstall utf8-case-data
 
 # Keep the symlinks to the sources instead of deleting them as intermediates.
 .SECONDARY:
@@ -80,22 +103,46 @@ $(LIBDIR)/$(LIBRARY)-%.stamp: $(MODULES:%=$(BUILDDIR)/%.Mod) $(POCBIN)
 	cd $(BUILDDIR) && $(POC) $(call variant-flags,$*) -output-dir lib -library $(LIBRARY) $(MODULES:%=%.Mod)
 	touch $@
 
-# RopeTool imports ArgParser and Ropes, RopeTest Ropes.
+# RopesUtf8 imports Ropes, from poc-build/lib/, and pounicode's Utf8 and
+# Unicode, from $(POCLIBDIR).
+$(LIBDIR)/$(UTF8LIBRARY)-%.stamp: $(UTF8MODULES:%=$(BUILDDIR)/%.Mod) $(LIBDIR)/$(LIBRARY)-%.stamp $(POCBIN)
+	cd $(BUILDDIR) && $(POC) $(call variant-flags,$*) -library-path lib -library-path $(abspath $(POCLIBDIR)) \
+	  -output-dir lib -library $(UTF8LIBRARY) $(UTF8MODULES:%=%.Mod)
+	touch $@
+
+# RopeTool imports ArgParser and Ropes, RopeTest Ropes, RopesUtf8Test
+# Ropes, RopesUtf8 and pounicode.
 $(BUILDDIR)/RopeTool: LIBPATH = -library-path lib -library-path $(abspath $(POCLIBDIR))
 $(BUILDDIR)/RopeTest: LIBPATH = -library-path lib
 $(BUILDDIR)/RopeTool: $(wildcard $(POCLIBDIR)/*/O2/argparser.library)
+$(BUILDDIR)/RopesUtf8Test: LIBPATH = -library-path lib -library-path $(abspath $(POCLIBDIR))
 $(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest: $(LIBDIR)/$(LIBRARY)-O2.stamp
+$(BUILDDIR)/RopesUtf8Test: $(LIBDIR)/$(UTF8LIBRARY)-O2.stamp
 
 $(BUILDDIR)/%: $(BUILDDIR)/%.Mod
 	cd $(BUILDDIR) && $(POC) $(LIBPATH) -o $* $*.Mod
 
 # Run the fixtures in tests/ against the poc-built programs and report how
 # many passed and failed; test-verbose announces each test as it goes.
+# Then check RopesUtf8 (above).
 test-poc: all
 	BINDIR=$(BUILDDIR) ./tests/run-tests.sh
+	$(MAKE) -f pocGNUmakefile --no-print-directory test-utf8
 
 test-verbose: all
 	BINDIR=$(BUILDDIR) ./tests/run-tests.sh -v
+	$(MAKE) -f pocGNUmakefile --no-print-directory test-utf8
+
+.PHONY: test-utf8
+test-utf8: $(BUILDDIR)/RopesUtf8Test
+	@$(BUILDDIR)/RopesUtf8Test > $(BUILDDIR)/RopesUtf8Test.out || { cat $(BUILDDIR)/RopesUtf8Test.out; exit 1; }
+	@tail -1 $(BUILDDIR)/RopesUtf8Test.out
+	$(BUILDDIR)/RopesUtf8Test hex < tests/data/utf8-case.hex | cmp - tests/data/utf8-case.expected
+	@echo "RopesUtf8 maps tests/data/utf8-case.hex as Ova_Fmt.Utf8_Case does."
+
+utf8-case-data:
+	python3 -I tests/utf8-case-hex.py $(UCD) > tests/data/utf8-case.hex
+	$(UTF8_CASE_CHECK) < tests/data/utf8-case.hex > tests/data/utf8-case.expected
 
 # install copies the library, in each variant, into $(POCLIBDIR) with poc
 # -install-library, which copies only what a program needs: the archive, the
@@ -107,15 +154,15 @@ define newline
 
 endef
 
-install: $(foreach v,$(VARIANTS),$(LIBDIR)/$(LIBRARY)-$(v).stamp)
-	$(foreach v,$(VARIANTS),$(POC) $(call variant-flags,$(v)) \
-	  -library-path $(LIBDIR) -install-library $(LIBRARY) -output-dir $(POCLIBDIR)$(newline))
+install: $(foreach v,$(VARIANTS),$(LIBDIR)/$(LIBRARY)-$(v).stamp $(LIBDIR)/$(UTF8LIBRARY)-$(v).stamp)
+	$(foreach v,$(VARIANTS),$(foreach l,$(LIBRARY) $(UTF8LIBRARY),$(POC) $(call variant-flags,$(v)) \
+	  -library-path $(LIBDIR) -library-path $(POCLIBDIR) -install-library $(l) -output-dir $(POCLIBDIR)$(newline)))
 
 # uninstall removes from $(POCLIBDIR)/<triple>/<variant> what install put
 # there. It leaves other libraries' files alone, and removes a directory only
 # when nothing is left in it. The triple is poc's target.
-INSTALLED_FILES := $(LIBRARY).library lib$(LIBRARY).a lib$(LIBRARY).so lib$(LIBRARY).so.0.0 \
-  $(foreach m,$(MODULES),$(m).sym $(m).owner)
+INSTALLED_FILES := $(foreach l,$(LIBRARY) $(UTF8LIBRARY),$(l).library lib$(l).a lib$(l).so lib$(l).so.0.0) \
+  $(foreach m,$(MODULES) $(UTF8MODULES),$(m).sym $(m).owner)
 
 uninstall:
 	@triple=$$($(POC) -version | sed -n 's/^target \([^ ]*\).*/\1/p'); \

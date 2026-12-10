@@ -10,6 +10,12 @@ Oberon)](https://github.com/tkurtbond/peaseblossom). `RopeTest.Mod` is
 its in-process self-test, and `RopeTool.Mod` is a command-line demo
 with a command for each exported operation.
 
+`RopesUtf8.Mod` maps a rope's case as UTF-8 (`Lower`, `Upper`, `Fold`,
+`CompareFold`, `EqualFold`), with simple Unicode case mapping from
+[pounicode](https://github.com/tkurtbond/pounicode)'s tables. It is
+poc-only, as pounicode is, and `pocGNUmakefile` builds it as a second
+poc library, `ropesutf8`; `RopesUtf8Test.Mod` is its self-test.
+
 `Ropes.Mod` is the model for the Ada port,
 [`Ropes`](https://github.com/tkurtbond/Ropes), and many of that port's
 additions have been ported back here.
@@ -34,5 +40,5 @@ make install         # copy Ropes.Mod to VOC_OBERON_MODULES, for other repos
 make uninstall       # remove it from VOC_OBERON_MODULES
 make -f pocGNUmakefile           # build them with poc instead, in poc-build/
 make -f pocGNUmakefile test-poc  # build with poc, then run the fixtures
-make -f pocGNUmakefile install   # build the poc library ropes into POCLIBDIR, ~/.local/lib/poc
+make -f pocGNUmakefile install   # build the poc libraries ropes and ropesutf8 into POCLIBDIR, ~/.local/lib/poc
 ```

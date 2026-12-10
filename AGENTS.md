@@ -19,7 +19,9 @@ make test            # build, then run tests/*.test; ends "N ok, M failed"
 make install         # copy Ropes.Mod to the first directory in VOC_OBERON_MODULES
 make uninstall       # remove it from there
 make -f pocGNUmakefile test-poc   # build with the installed poc in poc-build/, then test
-make -f pocGNUmakefile install    # build the poc library ropes (-O2 and -OC, with and without -g) into POCLIBDIR
+make -f pocGNUmakefile install    # build the poc libraries ropes and ropesutf8 (-O2 and -OC, with and without -g) into POCLIBDIR
+make -f pocGNUmakefile test-utf8  # RopesUtf8Test, then its output against the Ada ova_fmt's (part of test-poc)
+make -f pocGNUmakefile utf8-case-data   # regenerate tests/data/utf8-case.{hex,expected}
 tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their real output
 ```
 
@@ -65,6 +67,19 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   upgrading poc: poc refuses a library another version built. A new
   program or module needs its lines there as well as in the
   `GNUmakefile`.
+- **`RopesUtf8.Mod` and `RopesUtf8Test.Mod` are poc-only**, and voc
+  never builds them: `RopesUtf8` imports pounicode's `Utf8` and
+  `Unicode`, which need poc. `pocGNUmakefile` builds it as a second
+  library, `ropesutf8`, against the `pounicode` library in
+  `POCLIBDIR` (`make install` in `~/Repos/Oberon/pounicode`), so the
+  `ropes` library doesn't depend on pounicode. `test-utf8` runs
+  `RopesUtf8Test`'s battery, then checks its `hex` mode against
+  `tests/data/utf8-case.expected`, which the Ada ova_fmt's
+  `utf8_case_check` wrote: the two versions must map case byte for
+  byte alike. **Never hand-edit those two files**; regenerate them
+  with `utf8-case-data`. A new check in the battery needs no fixture:
+  `test-utf8` prints only its last line, or everything on a
+  failure.
 - **`RopeTest` is the in-process check battery**, printing `ok -` or
   `not ok -` per check and then `N/M tests passed.`.
   `tests/rope-selftest.test` runs it and holds the full check list.

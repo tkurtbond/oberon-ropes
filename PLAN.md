@@ -394,7 +394,7 @@ Progress. Each repo's own PLAN.md records the details:
   pic in it, and podoc defines `Bucket(Hash(key) MOD Size)` six times.
   Move it to a sibling module, `RopeTables`, rather than into Ropes.
 - **UTF-8 case mapping: `RopesUtf8`, beside Ropes** (decided by the
-  user, 2026-12-10). It exists 6 times in podoc (the rope → buffer →
+  user, 2026-12-10) [done, 2026-12-10; "As built" below]. It exists 6 times in podoc (the rope → buffer →
   Utf8Strings → rope pattern) and as Latin-1 folding in OVA and BESM2,
   which garbles UTF-8 (ova_fmt's `PLAN.md`, §9 item 11).
   - `RopesUtf8.Mod` goes in this repo, and Ropes stays ASCII-only.
@@ -422,6 +422,38 @@ Progress. Each repo's own PLAN.md records the details:
     split inside every multi-byte character, on several tree shapes.
     RopeTool can't run them, because it's built with voc too, so a
     poc-only test program runs from `pocGNUmakefile`'s `test-poc`.
+  - As built:
+    - `RopesUtf8.Mod` exports `version` (pounicode's `Unicode.version`,
+      18.0.0), `Lower`, `Upper`, `Fold`, `CompareFold` and
+      `EqualFold`. It walks the leaves with `IterateChunks`, maps
+      ASCII directly, and carries up to `Utf8.maxSize` bytes of an
+      undecided sequence from one leaf to the next, decoding once
+      `Utf8.Full` says the bytes decide it. A rope nothing changes in
+      comes back as itself.
+    - `RopesUtf8Test.Mod` is the battery: 28 named checks (the
+      Sofía Weiß — Σκιά sample, ΣΑΣ, ς, ϐ, Kelvin, U+10400, invalid
+      and truncated sequences, the rope returned unchanged), every
+      cut and pair of cuts of the samples against a flat oracle, and
+      20 random texts on left-deep, right-deep and `Balance`d trees.
+      Planting a lost carry, a dropped final flush, or an ASCII fast
+      path that ignored the carry each failed 2 to 4 checks.
+    - Its `hex` mode reads lines of hex and writes their lowered and
+      upper-cased bytes, as ova_fmt's Ada `utf8_case_check` does.
+      `test-utf8` (part of `test-poc`) runs the battery, then compares
+      the hex mode's output on `tests/data/utf8-case.hex` with
+      `tests/data/utf8-case.expected`, which the Ada program wrote:
+      3205 lines, every mapped code point, edge and invalid byte
+      strings and random ones. They agree byte for byte, so
+      ova_fmt_po maps case exactly as the Ada ova_fmt does. Planting
+      `Fold` for `Lower` fails the comparison.
+    - `make -f pocGNUmakefile utf8-case-data` regenerates both files,
+      with `tests/utf8-case-hex.py` and the Ada program
+      (`UTF8_CASE_CHECK`). Regenerate after either side moves to a
+      new UCD version.
+    - `pocGNUmakefile`'s `install` installs `ropesutf8` beside
+      `ropes`, in all four variants. It needs pounicode installed
+      first, and the makefile says so if it isn't.
+    - Used by ova_fmt_po's `OvaText.FoldCI` and `ToUpper`.
 - **Percent encoding/decoding and `Unescape`**, from the Viewer
   modules in both cg_po repos. Low priority. A companion module at
   most.
