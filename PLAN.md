@@ -1,32 +1,29 @@
 # PLAN.md
 
-Plan for moving rope functionality that the projects using `Ropes`
-have written for themselves into `Ropes.Mod`.
+Planned work on `Ropes.Mod`, in two sections:
 
-## Background
+- **Enhancements**: new functionality. Each effort is its own
+  subsection, numbered E1, E2, E3, ...
+- **Bug Fixes**: defects found in Ropes, numbered B1, B2, B3, ...
 
-On 2026-12-10, every Oberon project under `~/Repos/Oberon` and
-`~/Repos/RPG/Tools` that imports `Ropes` was surveyed for rope helpers
-that belong in the module itself. Seven projects import it:
+How the numbering works:
 
-- `~/Repos/Oberon/podoc`
-- `~/Repos/Oberon/mppic`
-- `~/Repos/RPG/Tools/obesm2_fmt2`, `pobesm2_fmt2` and `besm2_cg_po`.
-  Their shared modules (`Besm2Text`, `Besm2Layout`, `Besm2Out`, ...)
-  are copies of each other: identical in `pobesm2_fmt2` and
-  `besm2_cg_po`, and older voc forks in `obesm2_fmt2`. So each helper
-  below exists three times.
-- `~/Repos/RPG/Tools/ova_fmt_po` and `ova_cg_po`. Their shared modules
-  (`OvaText`, `OvaCommon`, `OvaInline`, `OvaOut`, `OvaEntities`) are
-  identical, so each helper exists twice.
+- An ID is never reused or renumbered, even after its work is done or
+  dropped, so commit messages and notes can cite it.
+- A phase is written as the effort's ID plus the phase number:
+  Phase E1.2 is phase 2 of E1. A bug fix big enough to need phases
+  uses the same scheme: Phase B3.1.
+- An item within a phase adds a letter: E1.2a.
+- Heading levels are fixed:
 
-`Besm2Text.Mod` calls itself "what this program needs of text that
-Ropes doesn't have", which says a lot about what this plan is for.
+  | Level   | Holds                                                    |
+  |---------|----------------------------------------------------------|
+  | `##`    | the sections: Conventions, Enhancements and Bug Fixes    |
+  | `###`   | one effort: `Enhancement E1: ...` or `Bug B1: ...`       |
+  | `####`  | a phase, `Phase E1.2: ...`, or another part of an effort |
+  | `#####` | an item within a phase: `E1.2a. ...`                     |
 
-Call counts were taken with `grep` and are approximate. Line numbers
-are from the survey and will drift.
-
-## Conventions every new operation follows
+## Conventions for changes to `Ropes.Mod`
 
 These come from `AGENTS.md`:
 
@@ -55,7 +52,49 @@ For each new operation:
    `make install`. Then run `make -f pocGNUmakefile install`, so the
    other repos see the change.
 
-## Phase 1: Fix `Trim` in Ropes itself
+## Enhancements
+
+### Enhancement E1: Moving rope functionality from Ropes clients into Ropes itself
+
+Moves rope functionality that the projects using `Ropes` have written
+for themselves into `Ropes.Mod`.
+
+#### E1 Background
+
+On 2026-12-10, every Oberon project under `~/Repos/Oberon` and
+`~/Repos/RPG/Tools` that imports `Ropes` was surveyed for rope helpers
+that belong in the module itself. Seven projects import it:
+
+- `~/Repos/Oberon/podoc`
+- `~/Repos/Oberon/mppic`
+- `~/Repos/RPG/Tools/obesm2_fmt2`, `pobesm2_fmt2` and `besm2_cg_po`.
+  Their shared modules (`Besm2Text`, `Besm2Layout`, `Besm2Out`, ...)
+  are copies of each other: identical in `pobesm2_fmt2` and
+  `besm2_cg_po`, and older voc forks in `obesm2_fmt2`. So each helper
+  below exists three times.
+- `~/Repos/RPG/Tools/ova_fmt_po` and `ova_cg_po`. Their shared modules
+  (`OvaText`, `OvaCommon`, `OvaInline`, `OvaOut`, `OvaEntities`) are
+  identical, so each helper exists twice.
+
+`Besm2Text.Mod` calls itself "what this program needs of text that
+Ropes doesn't have", which says a lot about what this plan is for.
+
+Call counts were taken with `grep` and are approximate. Line numbers
+are from the survey and will drift.
+
+#### E1 Order
+
+Do the phases in order: Phase E1.1, Phase E1.2, Phase E1.3, then
+Phase E1.4. Finish each phase, including `make install` and
+`make -f pocGNUmakefile install`, before starting the next. No caller
+is migrated until Phase E1.4, when everything it needs is already
+installed.
+
+Record what was ported and what was skipped, with the reason, in the
+commit message. Where an addition corresponds to something in the Ada
+port (`~/Repos/Ada/Ropes`), note it in that port's `PLAN.md` too.
+
+#### Phase E1.1: Fix `Trim` in Ropes itself
 
 `TrimLeft` and `TrimRight` (`Ropes.Mod:1701`, `:1711`) are
 `Fetch`-per-character loops. That breaks the module's own rule.
@@ -76,9 +115,9 @@ For each new operation:
 - the trailing-LF strippers in `OvaFmt.Mod:97` and
   `OvaEntities.Mod:294`.
 
-## Phase 2: The four most valuable additions
+#### Phase E1.2: The four most valuable additions
 
-### 2a. `AppendString*(r: Rope; s: ARRAY OF CHAR): Rope`
+##### E1.2a. `AppendString*(r: Rope; s: ARRAY OF CHAR): Rope`
 
 `Cat(r, FromString(s))`, and the string counterpart of `AppendChar`.
 It is the most duplicated helper:
@@ -95,7 +134,7 @@ Consider also `PrependString*(s: ARRAY OF CHAR; r: Rope): Rope`. About
 14 mppic message builders are
 `Cat(Cat(FromString(a), b), FromString(c))`.
 
-### 2b. `FromInt*(n: HUGEINT): Rope`
+##### E1.2b. `FromInt*(n: HUGEINT): Rope`
 
 Decimal, with a leading `-` if negative and no blanks. Use `HUGEINT`
 throughout, so `MIN(HUGEINT)` needs care: negate in unsigned steps or
@@ -109,7 +148,7 @@ special-case it, and test it. About ten implementations exist:
   digit loop;
 - `PicTablesTest.Key`.
 
-### 2c. `HasPrefix*` and `HasSuffix*(r: Rope; s: ARRAY OF CHAR): BOOLEAN`
+##### E1.2c. `HasPrefix*` and `HasSuffix*(r: Rope; s: ARRAY OF CHAR): BOOLEAN`
 
 Both are leaf walks that stop at the first mismatch.
 `HasPrefix(r, "")` and `HasSuffix(r, "")` are TRUE. Consider also
@@ -139,7 +178,7 @@ Suffix checks it replaces:
 - `OvaCommon.EndWithPeriod` and `OvaRst.StripParens`;
 - `TestWindow.Ends`.
 
-### 2d. `ToChars*(r: Rope): Chars`, with `Chars* = POINTER TO ARRAY OF CHAR`
+##### E1.2d. `ToChars*(r: Rope): Chars`, with `Chars* = POINTER TO ARRAY OF CHAR`
 
 A new 0X-terminated copy, filled with `Blit`. Never NIL, so the empty
 rope gives a one-element array holding 0X. It replaces:
@@ -153,9 +192,9 @@ rope gives a one-element array holding 0X. It replaces:
 Then also fix `PicParser.Mod:1376`, which copies a name into a fixed
 `ARRAY 4096` with `ToString` and silently cuts it short.
 
-## Phase 3: Further additions
+#### Phase E1.3: Further additions
 
-### 3a. `Join*(p: Pieces; from, n: LONGINT; sep: ARRAY OF CHAR): Rope`
+##### E1.3a. `Join*(p: Pieces; from, n: LONGINT; sep: ARRAY OF CHAR): Rope`
 
 The inverse of `SplitArray`. Consider `JoinRope*` with a `Rope`
 separator. It replaces:
@@ -170,7 +209,7 @@ which adds `sep` only when `r` is non-empty. It covers the OVA
 accumulators: `OvaInline.Add`/`AddPart`, `OvaCommon.AddPart`/
 `AddItem`, 4 helpers ×2.
 
-### 3b. `ReplaceAll*(r: Rope; pattern: ARRAY OF CHAR; by: Rope): Rope`
+##### E1.3b. `ReplaceAll*(r: Rope; pattern: ARRAY OF CHAR; by: Rope): Rope`
 
 Built on `Find`, so linear. An empty pattern returns `r` unchanged. It
 replaces:
@@ -180,7 +219,7 @@ replaces:
 - `OvaForm.Dashes` and `OvaSheet`'s `--` handling;
 - `PicDump`'s and `PicMetaPost`'s quoting loops.
 
-### 3c. `PadLeft*` and `PadRight*(r: Rope; width: LONGINT; pad: CHAR): Rope`
+##### E1.3c. `PadLeft*` and `PadRight*(r: Rope; width: LONGINT; pad: CHAR): Rope`
 
 Unlike `Head` and `Tail`, these never truncate: `r` comes back as it
 is when it is already `width` long or longer. Note that `Tail` would
@@ -193,7 +232,7 @@ They replace:
 - PdHtml's `Pad`, which runs `WHILE Len(s) < width DO
   s := Cat(R("0"), s) END`.
 
-### 3d. A buffered builder
+##### E1.3d. A buffered builder
 
 Export the `FlushChunk` machinery that `Escape` and `ReadLine` already
 use:
@@ -215,7 +254,7 @@ PROCEDURE Built*(VAR b: Builder): Rope;
   `PicTroff`, `PicMetaPost`, and `FileUrl`/`DocPath` in both Viewer
   modules.
 
-### 3e. `ParseInt*(r: Rope; from: LONGINT; VAR value: HUGEINT; VAR next: LONGINT): BOOLEAN`
+##### E1.3e. `ParseInt*(r: Rope; from: LONGINT; VAR value: HUGEINT; VAR next: LONGINT): BOOLEAN`
 
 An optional sign, then digits. It returns FALSE with `next = from` if
 there are no digits, and also on overflow. It replaces about 7 digit
@@ -226,7 +265,7 @@ loops that use `Fetch`:
 - `IsOkular` in both Viewers;
 - `PidOf` and `Field` in both cg_po test suites.
 
-### 3f. Smaller candidates, each with few callers
+##### E1.3f. Smaller candidates, each with few callers
 
 - `Lines*(r: Rope): Pieces`, which drops a final empty line:
   `PdMdWriter.SplitLines`, plus line walks in PdPic, PdLout,
@@ -243,25 +282,9 @@ loops that use `Fetch`:
 - `CollapseBlanks*(r: Rope): Rope`: `PdEq.OneLine` and parts of
   PdMarkdown.
 
-## Not for Ropes: companion modules or the apps themselves
+#### Phase E1.4: Migrate the callers
 
-- **Rope-keyed hash table.** `PicTables.Mod` has nothing specific to
-  pic in it, and podoc defines `Bucket(Hash(key) MOD Size)` six times.
-  Move it to a sibling module, `RopeTables`, rather than into Ropes.
-- **UTF-8 / Latin-1 case mapping.** It exists 6 times in podoc (the
-  rope → buffer → Utf8Strings → rope pattern) and as Latin-1 folding
-  in OVA and BESM2. That would be a `RopesUtf8` module, keeping Ropes
-  ASCII-only.
-- **Percent encoding/decoding and `Unescape`**, from the Viewer
-  modules in both cg_po repos. Low priority. A companion module at
-  most.
-- **Roman numerals**: 4 copies in podoc. They belong in `PdShared`.
-- **Output sinks** (`Besm2Out`, `OvaOut`) already write leaves through
-  `IterateChunks`. They are fine where they are.
-
-## Phase 4: Migrate the callers
-
-Do this after Phases 1–3 are installed, one repo at a time, running
+Do this after Phases E1.1–E1.3 are installed, one repo at a time, running
 that repo's own tests. Most of it is deletions: each app's private
 helper either becomes a call to Ropes or stays as a thin wrapper.
 
@@ -300,14 +323,22 @@ change to Ropes:
   PicFormat, PicSprintf, PicLexer, PicParser and PicInput. This is
   style only.
 
-## Order
+#### E1: Not for Ropes: companion modules or the apps themselves
 
-Do the phases in order: Phase 1, Phase 2, Phase 3, then Phase 4.
-Finish each phase, including `make install` and
-`make -f pocGNUmakefile install`, before starting the next. No caller
-is migrated until Phase 4, when everything it needs is already
-installed.
+- **Rope-keyed hash table.** `PicTables.Mod` has nothing specific to
+  pic in it, and podoc defines `Bucket(Hash(key) MOD Size)` six times.
+  Move it to a sibling module, `RopeTables`, rather than into Ropes.
+- **UTF-8 / Latin-1 case mapping.** It exists 6 times in podoc (the
+  rope → buffer → Utf8Strings → rope pattern) and as Latin-1 folding
+  in OVA and BESM2. That would be a `RopesUtf8` module, keeping Ropes
+  ASCII-only.
+- **Percent encoding/decoding and `Unescape`**, from the Viewer
+  modules in both cg_po repos. Low priority. A companion module at
+  most.
+- **Roman numerals**: 4 copies in podoc. They belong in `PdShared`.
+- **Output sinks** (`Besm2Out`, `OvaOut`) already write leaves through
+  `IterateChunks`. They are fine where they are.
 
-Record what was ported and what was skipped, with the reason, in the
-commit message. Where an addition corresponds to something in the Ada
-port (`~/Repos/Ada/Ropes`), note it in that port's `PLAN.md` too.
+## Bug Fixes
+
+None yet.
