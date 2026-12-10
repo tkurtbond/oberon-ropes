@@ -1,0 +1,8 @@
+# TrimRightSet: x and y removed from the right end only.
+program RopeTool
+arg trimrset
+arg xyxa xyb yx
+arg xy
+status 0
+output
+xyxa xyb 

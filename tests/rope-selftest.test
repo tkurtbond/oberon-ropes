@@ -9,7 +9,8 @@
 # Rider and whole-file I/O, the leaf-walking searches, character sets,
 # FindToken, Count, Replace/ReplaceChar, Translate, mapped search,
 # CompareString, case-insensitive comparison and Hash -- and
-# FromChars/FromSubchars, which take a buffer by reference.
+# FromChars/FromSubchars, which take a buffer by reference -- and
+# TrimSet/TrimLeftSet/TrimRightSet with the Whitespace set.
 program RopeTest
 status 0
 output
@@ -134,6 +135,10 @@ ok - Trim
 ok - Trim of all-whitespace is NIL
 ok - Trim of NIL is NIL
 ok - Trim leaves a rope with no padding unchanged
+ok - Whitespace: space, tab, line feed, form feed, carriage return
+ok - TrimSet with a copy of Whitespace minus form feed keeps form feeds; Trim does not
+ok - TrimSet with the empty set trims nothing
+ok - TrimSet, TrimLeftSet, TrimRightSet of NIL are NIL
 ok - Escape: double quote
 ok - Escape: tab
 ok - Escape: backslash
@@ -238,6 +243,9 @@ ok - FindToken: a digit run across a leaf boundary
 ok - FindToken: not in set (outside)
 ok - FindToken: none gives start = from, len = 0
 ok - FindToken: a negative from is treated as 0
+ok - Trim, TrimLeft, TrimRight and the Set forms: 0 to 40 at each end, four tree shapes, agree with a naive scan
+ok - Trim, TrimLeft, TrimRight and the Set forms: all-whitespace ropes trim to NIL, four tree shapes
+ok - TrimSet, TrimLeftSet, TrimRightSet with another set: 0 to 40 at each end, four tree shapes, agree with a naive scan
 ok - Replace: a slice across the leaf boundary
 ok - Replace: len 0 inserts
 ok - Replace: len past the end is clamped
@@ -263,4 +271,4 @@ ok - Hash: distinguishes case
 ok - HashNoCase: the same for any case
 ok - Hash of NIL is 0
 
-249/249 tests passed.
+256/256 tests passed.

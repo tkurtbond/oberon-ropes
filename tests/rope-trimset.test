@@ -1,0 +1,8 @@
+# TrimSet: x and y removed from both ends, kept inside.
+program RopeTool
+arg trimset
+arg xyxa xyb yx
+arg xy
+status 0
+output
+a xyb 

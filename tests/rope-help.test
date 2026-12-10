@@ -49,6 +49,15 @@ triml S  Print S with leading whitespace removed.
 trimr S  Print S with trailing whitespace removed.
 
 
+trimset S CHARS  Print S with leading and trailing characters that are any of CHARS removed.
+
+
+trimlset S CHARS  Print S with leading characters that are any of CHARS removed.
+
+
+trimrset S CHARS  Print S with trailing characters that are any of CHARS removed.
+
+
 upper S  Print S with ASCII letters uppercased.
 
 

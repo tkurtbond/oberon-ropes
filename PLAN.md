@@ -99,13 +99,15 @@ port (`~/Repos/Ada/Ropes`), note it in that port's `PLAN.md` too.
 `TrimLeft` and `TrimRight` (`Ropes.Mod:1701`, `:1711`) are
 `Fetch`-per-character loops. That breaks the module's own rule.
 
-- [ ] Add a module-level whitespace `CharSet` holding space, tab, LF,
-      FF and CR, initialised in the module body.
-- [ ] Rewrite `TrimLeft` with `IndexSet(r, ws, FALSE, 0)` and
-      `TrimRight` with `RIndexSet(r, ws, FALSE, Length(r))`.
-- [ ] Add `TrimSet*`, `TrimLeftSet*` and `TrimRightSet*`, each taking
+- [x] Add a module-level whitespace `CharSet` holding space, tab, LF,
+      FF and CR, initialised in the module body. It is the exported
+      read-only `Whitespace-`, the Ada package's `Whitespace`.
+- [x] Rewrite `TrimLeft` with `IndexSet(r, ws, FALSE, 0)` and
+      `TrimRight` with `RIndexSet(r, ws, FALSE, Length(r) - 1)`.
+- [x] Add `TrimSet*`, `TrimLeftSet*` and `TrimRightSet*`, each taking
       `(r: Rope; VAR set: CharSet): Rope`, and build `Trim`/`TrimLeft`/
-      `TrimRight` on them.
+      `TrimRight` on them. `RopeTool` has `trimset`, `trimlset` and
+      `trimrset S CHARS`.
 
 `TrimSet` replaces these helpers:
 

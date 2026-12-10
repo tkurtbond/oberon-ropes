@@ -359,8 +359,25 @@ BEGIN
   Check(Ropes.UncapitalizeAscii(NIL) = NIL, "UncapitalizeAscii of NIL is NIL");
 END CheckAsciiCase;
 
+(* s with the placeholders "|" for tab, "^" for line feed, "~" for form
+   feed and "%" for carriage return replaced by those characters: voc
+   has no string concatenation to write them into a literal with. *)
+PROCEDURE Ctl(s: ARRAY OF CHAR; VAR dst: ARRAY OF CHAR);
+  VAR i: LONGINT;
+BEGIN
+  i := 0;
+  WHILE s[i] # 0X DO
+    CASE s[i] OF
+      "|": dst[i] := 9X | "^": dst[i] := 0AX | "~": dst[i] := 0CX | "%": dst[i] := 0DX
+    ELSE dst[i] := s[i]
+    END;
+    INC(i)
+  END;
+  dst[i] := 0X
+END Ctl;
+
 PROCEDURE CheckTrim;
-  VAR r: Ropes.Rope;
+  VAR r: Ropes.Rope; ws, none: Ropes.CharSet; buf, want: ARRAY 32 OF CHAR;
 BEGIN
   r := Ropes.FromString("  hello world  ");
   Check(StrEq(Ropes.TrimLeft(r), "hello world  "), "TrimLeft");
@@ -370,6 +387,18 @@ BEGIN
   Check(Ropes.Trim(NIL) = NIL, "Trim of NIL is NIL");
   Check(StrEq(Ropes.Trim(Ropes.FromString("no-trim-needed")), "no-trim-needed"),
         "Trim leaves a rope with no padding unchanged");
+  ws := Ropes.Whitespace;
+  Check(ws.has[ORD(" ")] & ws.has[9] & ws.has[0AH] & ws.has[0CH] & ws.has[0DH] & ~ws.has[0] & ~ws.has[0BH]
+        & ~ws.has[ORD("x")], "Whitespace: space, tab, line feed, form feed, carriage return");
+  ws.has[0CH] := FALSE;
+  Ctl(" ~page~|", buf); Ctl("~page~", want);
+  r := Ropes.FromString(buf);
+  Check(StrEq(Ropes.TrimSet(r, ws), want) & StrEq(Ropes.Trim(r), "page"),
+        "TrimSet with a copy of Whitespace minus form feed keeps form feeds; Trim does not");
+  Ropes.MakeCharSet("", none);
+  Check(Ropes.Equal(Ropes.TrimSet(r, none), r), "TrimSet with the empty set trims nothing");
+  Check((Ropes.TrimSet(NIL, ws) = NIL) & (Ropes.TrimLeftSet(NIL, ws) = NIL) & (Ropes.TrimRightSet(NIL, ws) = NIL),
+        "TrimSet, TrimLeftSet, TrimRightSet of NIL are NIL")
 END CheckTrim;
 
 PROCEDURE CheckEscape;
@@ -1117,6 +1146,82 @@ BEGIN
   Check((start = 0) & (len = 0), "FindToken: a negative from is treated as 0")
 END CheckCharSetAndToken;
 
+(* Whether r is text[lo .. hi - 1], NIL when lo >= hi. *)
+PROCEDURE IsSlice(r: Ropes.Rope; VAR text: ARRAY OF CHAR; lo, hi: LONGINT): BOOLEAN;
+BEGIN
+  IF lo >= hi THEN RETURN r = NIL END;
+  RETURN Ropes.Equal(r, Ropes.FromSubstring(text, lo, hi - lo))
+END IsSlice;
+
+(* TrimLeftSet, TrimRightSet and TrimSet of text[0 .. n-1], as four tree
+   shapes, against a naive scan of text: ok stays TRUE only if all three
+   agree with it on every shape.  If plain, Trim, TrimLeft and TrimRight
+   too, which trim Whitespace. *)
+PROCEDURE CompareTrims(VAR text: ARRAY OF CHAR; n: LONGINT; VAR set: Ropes.CharSet; plain: BOOLEAN; VAR ok: BOOLEAN);
+  VAR r: Ropes.Rope; lo, hi: LONGINT; shape: INTEGER;
+BEGIN
+  lo := 0;
+  WHILE (lo < n) & set.has[ORD(text[lo])] DO INC(lo) END;
+  hi := n;
+  WHILE (hi > 0) & set.has[ORD(text[hi - 1])] DO DEC(hi) END;
+  FOR shape := 0 TO 3 DO
+    IF shape = 0 THEN r := Chunked(text, n, 17)
+    ELSIF shape = 1 THEN r := Chunked(text, n, 23)
+    ELSIF shape = 2 THEN r := RightDeep(text, n, 17)
+    ELSE r := Ropes.Balance(Chunked(text, n, 17))
+    END;
+    ok := ok & IsSlice(Ropes.TrimLeftSet(r, set), text, lo, n)
+             & IsSlice(Ropes.TrimRightSet(r, set), text, 0, hi)
+             & IsSlice(Ropes.TrimSet(r, set), text, lo, hi);
+    IF plain THEN
+      ok := ok & IsSlice(Ropes.TrimLeft(r), text, lo, n)
+               & IsSlice(Ropes.TrimRight(r), text, 0, hi)
+               & IsSlice(Ropes.Trim(r), text, lo, hi)
+    END
+  END
+END CompareTrims;
+
+(* Every count from 0 to 40 of leading and of trailing characters to
+   trim, so the ends fall in every position of the first and last
+   leaves and span several leaves, around a body with the same
+   characters inside it, which must stay; and with no body at all, which
+   trims to NIL. *)
+PROCEDURE CheckTrimShapes;
+  VAR text, pads, ab: ARRAY 128 OF CHAR; body: ARRAY 32 OF CHAR; ws, abSet: Ropes.CharSet;
+      lead, trail, n, i: LONGINT; withBody: INTEGER; ok, okSet, okEmpty: BOOLEAN;
+BEGIN
+  ws := Ropes.Whitespace;
+  Ropes.MakeCharSet("ab", abSet);
+  Ctl(" |^~%", pads); Ctl("x y|z^w", body);
+  ab := "ab";
+  ok := TRUE; okSet := TRUE; okEmpty := TRUE;
+  FOR withBody := 0 TO 1 DO
+    FOR lead := 0 TO 40 DO
+      FOR trail := 0 TO 40 DO
+        n := 0;
+        FOR i := 0 TO lead - 1 DO text[n] := pads[i MOD 5]; INC(n) END;
+        IF withBody = 1 THEN
+          i := 0;
+          WHILE body[i] # 0X DO text[n] := body[i]; INC(n); INC(i) END
+        END;
+        FOR i := 0 TO trail - 1 DO text[n] := pads[(i + 2) MOD 5]; INC(n) END;
+        IF withBody = 1 THEN CompareTrims(text, n, ws, TRUE, ok) ELSE CompareTrims(text, n, ws, TRUE, okEmpty) END;
+
+        n := 0;
+        FOR i := 0 TO lead - 1 DO text[n] := ab[i MOD 2]; INC(n) END;
+        IF withBody = 1 THEN
+          text[n] := "c"; INC(n); text[n] := "a"; INC(n); text[n] := " "; INC(n); text[n] := "d"; INC(n)
+        END;
+        FOR i := 0 TO trail - 1 DO text[n] := ab[(i + 1) MOD 2]; INC(n) END;
+        CompareTrims(text, n, abSet, FALSE, okSet)
+      END
+    END
+  END;
+  Check(ok, "Trim, TrimLeft, TrimRight and the Set forms: 0 to 40 at each end, four tree shapes, agree with a naive scan");
+  Check(okEmpty, "Trim, TrimLeft, TrimRight and the Set forms: all-whitespace ropes trim to NIL, four tree shapes");
+  Check(okSet, "TrimSet, TrimLeftSet, TrimRightSet with another set: 0 to 40 at each end, four tree shapes, agree with a naive scan")
+END CheckTrimShapes;
+
 PROCEDURE CheckReplace;
   VAR r: Ropes.Rope;
 BEGIN
@@ -1238,6 +1343,7 @@ BEGIN
   CheckEscapeAcrossLeaves;
   CheckSearchWalk;
   CheckCharSetAndToken;
+  CheckTrimShapes;
   CheckReplace;
   CheckTranslate;
   CheckCompareStringAndNoCase;

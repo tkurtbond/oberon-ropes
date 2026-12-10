@@ -19,6 +19,7 @@ VAR
   parser, catParser, subParser, lenParser, fetchParser,
   cmpParser, findParser, repeatParser, insertParser, removeParser,
   rfindParser, splitParser, trimParser, trimLeftParser, trimRightParser,
+  trimSetParser, trimLeftSetParser, trimRightSetParser,
   upperParser, lowerParser, capitalizeParser, uncapitalizeParser, escapedParser,
   makeParser, bigCatParser, indexCharParser, rIndexCharParser, containsParser,
   overwriteParser, headParser, tailParser, containsPatternParser,
@@ -53,6 +54,7 @@ VAR
   countSetCount: INTEGER; countSetS: Ropes.Rope;
   indexSetCount: INTEGER; indexSetS: Ropes.Rope; indexSetSet: Ropes.CharSet;
   rIndexSetCount: INTEGER; rIndexSetS: Ropes.Rope; rIndexSetSet: Ropes.CharSet;
+  trimSetCount: INTEGER; trimSetS: Ropes.Rope; trimSetSet: Ropes.CharSet;
   nonBlankCount: INTEGER; nonBlankS: Ropes.Rope;
   rNonBlankCount: INTEGER; rNonBlankS: Ropes.Rope;
   findTokenCount: INTEGER; findTokenS: Ropes.Rope; findTokenSet: Ropes.CharSet;
@@ -254,6 +256,40 @@ BEGIN
   Ropes.Write(Ropes.TrimRight(Ropes.FromString(arg))); Out.Ln;
   RETURN TRUE
 END TrimRightArgHandler;
+
+(* --- trimset / trimlset / trimrset S CHARS --- *)
+
+(* Takes S, then CHARS; on CHARS prints S trimmed of them as kind says:
+   "b" for both ends, "l" for the left, "r" for the right. *)
+PROCEDURE TrimSetArg(kind: CHAR; VAR arg: ARRAY OF CHAR);
+BEGIN
+  IF trimSetCount = 0 THEN
+    trimSetS := Ropes.FromString(arg)
+  ELSIF trimSetCount = 1 THEN
+    Ropes.MakeCharSet(arg, trimSetSet);
+    IF kind = "l" THEN Ropes.Write(Ropes.TrimLeftSet(trimSetS, trimSetSet))
+    ELSIF kind = "r" THEN Ropes.Write(Ropes.TrimRightSet(trimSetS, trimSetSet))
+    ELSE Ropes.Write(Ropes.TrimSet(trimSetS, trimSetSet))
+    END;
+    Out.Ln
+  END;
+  INC(trimSetCount)
+END TrimSetArg;
+
+PROCEDURE TrimSetArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  TrimSetArg("b", arg); RETURN TRUE
+END TrimSetArgHandler;
+
+PROCEDURE TrimLeftSetArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  TrimSetArg("l", arg); RETURN TRUE
+END TrimLeftSetArgHandler;
+
+PROCEDURE TrimRightSetArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  TrimSetArg("r", arg); RETURN TRUE
+END TrimRightSetArgHandler;
 
 (* --- upper / lower / capitalize / uncapitalize S --- *)
 
@@ -792,7 +828,7 @@ END CountNoCaseArgHandler;
 BEGIN
   catCount := 0;
   replaceCount := 0; replaceCharCount := 0; countCount := 0; countSetCount := 0;
-  indexSetCount := 0; rIndexSetCount := 0; nonBlankCount := 0; rNonBlankCount := 0;
+  indexSetCount := 0; rIndexSetCount := 0; trimSetCount := 0; nonBlankCount := 0; rNonBlankCount := 0;
   findTokenCount := 0; translateCount := 0; cmpNoCaseCount := 0; findNoCaseCount := 0; countNoCaseCount := 0;
   subCount := 0;
   fetchCount := 0;
@@ -828,6 +864,15 @@ BEGIN
   trimParser := ArgParser.NewParser("trim S  Print S with leading and trailing whitespace removed.", TrimArgHandler);
   trimLeftParser := ArgParser.NewParser("triml S  Print S with leading whitespace removed.", TrimLeftArgHandler);
   trimRightParser := ArgParser.NewParser("trimr S  Print S with trailing whitespace removed.", TrimRightArgHandler);
+  trimSetParser := ArgParser.NewParser(
+    "trimset S CHARS  Print S with leading and trailing characters that are any of CHARS removed.",
+    TrimSetArgHandler);
+  trimLeftSetParser := ArgParser.NewParser(
+    "trimlset S CHARS  Print S with leading characters that are any of CHARS removed.",
+    TrimLeftSetArgHandler);
+  trimRightSetParser := ArgParser.NewParser(
+    "trimrset S CHARS  Print S with trailing characters that are any of CHARS removed.",
+    TrimRightSetArgHandler);
   upperParser := ArgParser.NewParser("upper S  Print S with ASCII letters uppercased.", UpperArgHandler);
   lowerParser := ArgParser.NewParser("lower S  Print S with ASCII letters lowercased.", LowerArgHandler);
   capitalizeParser := ArgParser.NewParser("capitalize S  Print S with its first character uppercased (ASCII only).", CapitalizeArgHandler);
@@ -905,6 +950,9 @@ BEGIN
   parser.AddCommand(ArgParser.MakeCommand("trim", trimParser));
   parser.AddCommand(ArgParser.MakeCommand("triml", trimLeftParser));
   parser.AddCommand(ArgParser.MakeCommand("trimr", trimRightParser));
+  parser.AddCommand(ArgParser.MakeCommand("trimset", trimSetParser));
+  parser.AddCommand(ArgParser.MakeCommand("trimlset", trimLeftSetParser));
+  parser.AddCommand(ArgParser.MakeCommand("trimrset", trimRightSetParser));
   parser.AddCommand(ArgParser.MakeCommand("upper", upperParser));
   parser.AddCommand(ArgParser.MakeCommand("lower", lowerParser));
   parser.AddCommand(ArgParser.MakeCommand("capitalize", capitalizeParser));

@@ -8,8 +8,8 @@ lives in `VOC_OBERON_MODULES` (see below), as does `Err`, which
 `ArgParser` uses to write its errors to standard error. These modules are
 the model for the Ada port at `~/Repos/Ada/Ropes`, and
 several of that port's additions have been ported back here. Its
-`PLAN.md` has a full entry for each backport: Phases 9, 10, 12, 14
-and 26.
+`PLAN.md` has a full entry for each backport: Phases 9, 10, 12, 14,
+26 and 27.
 
 ## Build / test
 

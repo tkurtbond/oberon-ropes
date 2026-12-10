@@ -41,7 +41,11 @@ MODULE Ropes;
    RIndexSet, CountSet and FindToken; IndexNonBlank/RIndexNonBlank;
    Count; Replace and ReplaceChar; Mapping with Translate; FindMapped,
    RFindMapped and CountMapped; CompareString/EqualString;
-   CompareNoCase, EqualNoCase and HashNoCase; and Hash.
+   CompareNoCase, EqualNoCase and HashNoCase; and Hash.  Later still,
+   TrimSet, TrimLeftSet and TrimRightSet, the Ada package's Trim with a
+   Character_Set, with Whitespace, the set Trim itself now uses; they
+   made TrimLeft and TrimRight leaf walks instead of a Fetch per
+   character.
 
    FromChars and FromSubchars are FromString and FromSubstring for a big
    buffer: they take it by reference, where a value open array is copied
@@ -184,6 +188,12 @@ VAR
      paper's definition: length(r) >= minLength[depth(r)]) at depth d may
      have.  Built once, below, from a Fibonacci-like recurrence. *)
   minLength: ARRAY MaxDepth + 1 OF LONGINT;
+
+  (* Space, tab, line feed, form feed and carriage return: what Trim,
+     TrimLeft and TrimRight remove.  Read-only; to trim a different set,
+     copy it, change the copy and pass that to TrimSet.  The Ada Ropes
+     package's Whitespace. *)
+  Whitespace-: CharSet;
 
 PROCEDURE InitMinLength;
   VAR d: INTEGER;
@@ -1691,35 +1701,54 @@ END UncapitalizeAscii;
 
 (* --- Trim --- *)
 
-PROCEDURE IsSpace(ch: CHAR): BOOLEAN;
+(* r with its leading characters that are in set removed; NIL if every
+   character is in it.  Leaf by leaf, through IndexSet.  VAR only so that
+   set is not copied; it is not changed.  TrimLeftSet, TrimRightSet and
+   TrimSet are the Ada Ropes package's Trim, which takes a Character_Set
+   for each end, ported back. *)
+PROCEDURE TrimLeftSet*(r: Rope; VAR set: CharSet): Rope;
+  VAR first: LONGINT;
 BEGIN
-  RETURN (ch = " ") OR (ch = 9X) OR (ch = 0AX) OR (ch = 0CX) OR (ch = 0DX)
-END IsSpace;
+  first := IndexSet(r, set, FALSE, 0);
+  IF first < 0 THEN RETURN NIL END;
+  RETURN Substring(r, first, Length(r) - first)
+END TrimLeftSet;
 
-(* r with leading whitespace (space, tab, newline, carriage return, form
-   feed) removed. *)
-PROCEDURE TrimLeft*(r: Rope): Rope;
-  VAR i, len: LONGINT;
+(* r with its trailing characters that are in set removed; NIL if every
+   character is in it. *)
+PROCEDURE TrimRightSet*(r: Rope; VAR set: CharSet): Rope;
 BEGIN
-  len := Length(r);
-  i := 0;
-  WHILE (i < len) & IsSpace(Fetch(r, i)) DO INC(i) END;
-  RETURN Substring(r, i, len - i)
+  RETURN Substring(r, 0, RIndexSet(r, set, FALSE, Length(r) - 1) + 1)
+END TrimRightSet;
+
+(* r with its leading and trailing characters that are in set removed;
+   NIL if every character is in it.  One Substring, not two. *)
+PROCEDURE TrimSet*(r: Rope; VAR set: CharSet): Rope;
+  VAR first, last: LONGINT;
+BEGIN
+  first := IndexSet(r, set, FALSE, 0);
+  IF first < 0 THEN RETURN NIL END;
+  last := RIndexSet(r, set, FALSE, Length(r) - 1);
+  RETURN Substring(r, first, last - first + 1)
+END TrimSet;
+
+(* r with leading whitespace (space, tab, line feed, carriage return,
+   form feed: Whitespace) removed. *)
+PROCEDURE TrimLeft*(r: Rope): Rope;
+BEGIN
+  RETURN TrimLeftSet(r, Whitespace)
 END TrimLeft;
 
 (* r with trailing whitespace removed. *)
 PROCEDURE TrimRight*(r: Rope): Rope;
-  VAR len: LONGINT;
 BEGIN
-  len := Length(r);
-  WHILE (len > 0) & IsSpace(Fetch(r, len - 1)) DO DEC(len) END;
-  RETURN Substring(r, 0, len)
+  RETURN TrimRightSet(r, Whitespace)
 END TrimRight;
 
 (* r with both leading and trailing whitespace removed. *)
 PROCEDURE Trim*(r: Rope): Rope;
 BEGIN
-  RETURN TrimLeft(TrimRight(r))
+  RETURN TrimSet(r, Whitespace)
 END Trim;
 
 (* --- Escaping --- *)
@@ -1929,5 +1958,10 @@ BEGIN
 END WriteFile;
 
 BEGIN
-  InitMinLength
+  InitMinLength;
+  MakeCharSet(" ", Whitespace);
+  Whitespace.has[9] := TRUE;  (* tab *)
+  Whitespace.has[0AH] := TRUE;  (* line feed *)
+  Whitespace.has[0CH] := TRUE;  (* form feed *)
+  Whitespace.has[0DH] := TRUE  (* carriage return *)
 END Ropes.
