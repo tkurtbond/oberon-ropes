@@ -13,6 +13,14 @@ MODULE RopesUtf8;
    Kelvin sign (three bytes) lowers to "k" (one).  Ova_Fmt.Utf8_Case,
    in the Ada ova_fmt, maps the same way from the same UCD.
 
+   LowerFull, UpperFull and FoldFull map in full, through pounicode's
+   Utf8Strings.LowerRunes, UpperRunes and FoldRunes: a character may
+   become several ("ß" upper-cases to "SS"), but each is mapped alone,
+   with SpecialCasing.txt's unconditional lines only, no final sigma
+   and no language's rule.  That is what Haskell's Data.Text does, and
+   so pandoc; and because no mapping looks at a character's neighbours,
+   the leaves can be mapped one at a time.
+
    Lowering and folding differ for a few characters: final sigma "ς"
    lowers to itself but folds to "σ", and "ϐ" lowers to itself but
    folds to "β".  A program that must
@@ -34,48 +42,59 @@ MODULE RopesUtf8;
    too: pocGNUmakefile builds it as its own library, ropesutf8, and
    the ropes library and the voc build don't need pounicode. *)
 
-IMPORT Ropes, Utf8, Unicode;
+IMPORT Ropes, Utf8, Unicode, Utf8Strings;
 
 CONST
   version* = Unicode.version;  (* the UCD version of the mappings *)
 
-  lower = 0; upper = 1; fold = 2;
+  lower = 0; upper = 1; fold = 2; lowerFull = 3; upperFull = 4; foldFull = 5;
 
 VAR
   (* The state of one Map, which IterateChunks' visitor can reach only
      through module variables.  Map is never re-entered: the visitor
      calls nothing that calls Map. *)
-  how: INTEGER;            (* lower, upper or fold *)
+  how: INTEGER;            (* lower, upper, fold or a ...Full *)
   out: Ropes.Builder;
   changed: BOOLEAN;        (* whether any byte put in out differs *)
   pend: ARRAY Utf8.maxSize OF CHAR;  (* an unfinished sequence *)
   np: LONGINT;             (* pend[0 .. np-1] *)
 
-PROCEDURE MapRune(r: Utf8.Rune): Utf8.Rune;
+(* r mapped by how, into m[0 .. n-1]; returns n *)
+PROCEDURE MapRune(r: Utf8.Rune; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+  VAR n: INTEGER;
 BEGIN
-  IF how = lower THEN RETURN Unicode.ToLower(r)
-  ELSIF how = upper THEN RETURN Unicode.ToUpper(r)
-  ELSE RETURN Unicode.Fold(r)
-  END
+  n := 1;
+  CASE how OF
+    lower: m[0] := Unicode.ToLower(r)
+  | upper: m[0] := Unicode.ToUpper(r)
+  | fold: m[0] := Unicode.Fold(r)
+  | lowerFull: n := Utf8Strings.LowerRunes(r, m)
+  | upperFull: n := Utf8Strings.UpperRunes(r, m)
+  | foldFull: n := Utf8Strings.FoldRunes(r, m)
+  END;
+  RETURN n
 END MapRune;
 
 (* Decides pend's first rune or invalid subpart, while pend holds
    enough bytes to: puts the mapped rune, or the invalid bytes as they
    are, in out, and drops them from pend. *)
 PROCEDURE Drain;
-  VAR i, k, j: LONGINT; r, m: Utf8.Rune; ok: BOOLEAN;
+  VAR i, k, j: LONGINT; r: Utf8.Rune; ok: BOOLEAN; n, x: INTEGER;
+    m: ARRAY Utf8Strings.longestMapping OF Utf8.Rune;
     enc: ARRAY Utf8.maxSize OF CHAR;
 BEGIN
   WHILE (np > 0) & Utf8.Full(pend, 0, np) DO
     (* Full: Decode reads no further than pend[np-1] *)
     i := 0; ok := Utf8.Decode(pend, i, r);
     IF ok THEN
-      m := MapRune(r);
-      IF m = r THEN
+      n := MapRune(r, m);
+      IF (n = 1) & (m[0] = r) THEN
         FOR k := 0 TO i - 1 DO Ropes.PutChar(out, pend[k]) END
       ELSE
-        j := 0; ok := Utf8.Encode(m, enc, j); ASSERT(ok);
-        FOR k := 0 TO j - 1 DO Ropes.PutChar(out, enc[k]) END;
+        FOR x := 0 TO n - 1 DO
+          j := 0; ok := Utf8.Encode(m[x], enc, j); ASSERT(ok);
+          FOR k := 0 TO j - 1 DO Ropes.PutChar(out, enc[k]) END
+        END;
         changed := TRUE
       END
     ELSE
@@ -87,15 +106,18 @@ BEGIN
 END Drain;
 
 PROCEDURE Chunk(VAR chunk: ARRAY OF CHAR): BOOLEAN;
-  VAR i: LONGINT; ch, m: CHAR;
+  VAR i: LONGINT; ch: CHAR; n: INTEGER;
+    m: ARRAY Utf8Strings.longestMapping OF Utf8.Rune;
 BEGIN
   FOR i := 0 TO LEN(chunk) - 1 DO
     ch := chunk[i];
     IF (np = 0) & (ch < 80X) THEN
-      (* ASCII, the common case, without the decoder *)
-      m := CHR(MapRune(ORD(ch)));
-      IF m # ch THEN changed := TRUE END;
-      Ropes.PutChar(out, m)
+      (* ASCII, the common case, without the decoder or the encoder: every
+         mapping takes an ASCII character to one *)
+      n := MapRune(ORD(ch), m); ASSERT((n = 1) & (m[0] < 80H));
+      IF m[0] # ORD(ch) THEN changed := TRUE; Ropes.PutChar(out, CHR(m[0]))
+      ELSE Ropes.PutChar(out, ch)
+      END
     ELSE
       pend[np] := ch; INC(np);
       Drain
@@ -133,6 +155,28 @@ END Upper;
 PROCEDURE Fold*(r: Ropes.Rope): Ropes.Rope;
 BEGIN RETURN Map(r, fold)
 END Fold;
+
+(* r with each character lowered in full, a character alone:
+   Utf8Strings.LowerRunes.  "İ" (U+0130) becomes "i" and U+0307, and
+   "Σ" always "σ", never the final "ς", as Haskell's Data.Text.toLower
+   and so pandoc lower it.  No language's rule applies. *)
+PROCEDURE LowerFull*(r: Ropes.Rope): Ropes.Rope;
+BEGIN RETURN Map(r, lowerFull)
+END LowerFull;
+
+(* r with each character raised in full, a character alone:
+   Utf8Strings.UpperRunes.  "ß" becomes "SS" and "ŉ" "ʼN", as Haskell's
+   Data.Text.toUpper and so pandoc raise them. *)
+PROCEDURE UpperFull*(r: Ropes.Rope): Ropes.Rope;
+BEGIN RETURN Map(r, upperFull)
+END UpperFull;
+
+(* r with each character case-folded in full, a character alone:
+   Utf8Strings.FoldRunes, CaseFolding.txt's statuses C and F.  "ß" and
+   "ẞ" become "ss", as Haskell's Data.Text.toCaseFold folds them. *)
+PROCEDURE FoldFull*(r: Ropes.Rope): Ropes.Rope;
+BEGIN RETURN Map(r, foldFull)
+END FoldFull;
 
 (* -1, 0 or 1 as Fold(a) is before, the same as, or after Fold(b),
    byte by byte, as Ropes.Compare orders them.  UTF-8's byte order is

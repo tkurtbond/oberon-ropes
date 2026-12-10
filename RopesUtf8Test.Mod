@@ -15,16 +15,17 @@ MODULE RopesUtf8Test;
                          two
 
    The battery's oracle maps a flat copy of the rope a code point at a
-   time with Utf8.Decode and Encode, where RopesUtf8 decodes leaf by
+   time with Utf8.Decode and Encode, through Unicode for Lower, Upper
+   and Fold and through Utf8Strings' ...Runes for the ...Full forms, where RopesUtf8 decodes leaf by
    leaf and carries an unfinished sequence over to the next leaf.  So
    the ropes are cut inside every multi-byte character, and built in
    left-deep, right-deep and balanced trees. *)
 
-IMPORT Args, Out, Ropes, RopesUtf8, Utf8, Unicode;
+IMPORT Args, Out, Ropes, RopesUtf8, Utf8, Unicode, Utf8Strings;
 
 CONST
-  lower = 0; upper = 1; fold = 2;
-  Max = 8192;
+  lower = 0; upper = 1; fold = 2; lowerFull = 3; upperFull = 4; foldFull = 5;
+  Max = 16384;  (* UpperFull can triple a text: U+0390, two bytes, gives six *)
   (* More than Ropes.ShortLeafLength, so Cat keeps the leaves apart. *)
   Pad = "AbCdEfGhIjKlMnOpQrStU";
 
@@ -103,18 +104,27 @@ END Holds;
 
 (* ---- The oracle ---- *)
 
-PROCEDURE MapRune(r: Utf8.Rune; how: INTEGER): Utf8.Rune;
+(* r mapped by how, into m[0 .. n-1]; returns n *)
+PROCEDURE MapRune(r: Utf8.Rune; how: INTEGER; VAR m: ARRAY OF Utf8.Rune): INTEGER;
+  VAR n: INTEGER;
 BEGIN
-  IF how = lower THEN RETURN Unicode.ToLower(r)
-  ELSIF how = upper THEN RETURN Unicode.ToUpper(r)
-  ELSE RETURN Unicode.Fold(r)
-  END
+  n := 1;
+  CASE how OF
+    lower: m[0] := Unicode.ToLower(r)
+  | upper: m[0] := Unicode.ToUpper(r)
+  | fold: m[0] := Unicode.Fold(r)
+  | lowerFull: n := Utf8Strings.LowerRunes(r, m)
+  | upperFull: n := Utf8Strings.UpperRunes(r, m)
+  | foldFull: n := Utf8Strings.FoldRunes(r, m)
+  END;
+  RETURN n
 END MapRune;
 
 (* src mapped a code point at a time, flat, into dst *)
 PROCEDURE Oracle(VAR src: Bytes; how: INTEGER; VAR dst: Bytes);
-  VAR i, j, k: LONGINT; r: Utf8.Rune; ok: BOOLEAN;
+  VAR i, j, k: LONGINT; r: Utf8.Rune; ok: BOOLEAN; n, x: INTEGER;
     flat: ARRAY Max + 1 OF CHAR;
+    m: ARRAY Utf8Strings.longestMapping OF Utf8.Rune;
 BEGIN
   FOR k := 0 TO src.n - 1 DO flat[k] := src.s[k] END;
   flat[src.n] := 0X;  (* never a continuation byte, so it ends a scan *)
@@ -122,7 +132,8 @@ BEGIN
   WHILE i < src.n DO
     j := i;
     IF Utf8.Decode(flat, j, r) THEN
-      ok := Utf8.Encode(MapRune(r, how), dst.s, dst.n); ASSERT(ok)
+      n := MapRune(r, how, m);
+      FOR x := 0 TO n - 1 DO ok := Utf8.Encode(m[x], dst.s, dst.n); ASSERT(ok) END
     ELSE
       FOR k := i TO j - 1 DO AddByte(dst, ORD(flat[k])) END
     END;
@@ -132,9 +143,13 @@ END Oracle;
 
 PROCEDURE Mapped(r: Ropes.Rope; how: INTEGER): Ropes.Rope;
 BEGIN
-  IF how = lower THEN RETURN RopesUtf8.Lower(r)
-  ELSIF how = upper THEN RETURN RopesUtf8.Upper(r)
-  ELSE RETURN RopesUtf8.Fold(r)
+  CASE how OF
+    lower: RETURN RopesUtf8.Lower(r)
+  | upper: RETURN RopesUtf8.Upper(r)
+  | fold: RETURN RopesUtf8.Fold(r)
+  | lowerFull: RETURN RopesUtf8.LowerFull(r)
+  | upperFull: RETURN RopesUtf8.UpperFull(r)
+  | foldFull: RETURN RopesUtf8.FoldFull(r)
   END
 END Mapped;
 
@@ -143,7 +158,7 @@ END Mapped;
 PROCEDURE Agrees(r: Ropes.Rope; VAR b: Bytes): BOOLEAN;
   VAR how: INTEGER; want: Bytes;
 BEGIN
-  FOR how := lower TO fold DO
+  FOR how := lower TO foldFull DO
     Oracle(b, how, want);
     IF ~Holds(Mapped(r, how), want) THEN RETURN FALSE END
   END;
@@ -225,7 +240,37 @@ BEGIN
     "CompareFold: Élan after éclair");
   Check(RopesUtf8.CompareFold(NIL, NIL) = 0, "CompareFold: NIL and NIL");
   Check(~RopesUtf8.EqualFold(Ropes.FromString("Straße"), Ropes.FromString("STRASSE")),
-    "EqualFold: simple folding, so ß is not ss")
+    "EqualFold: simple folding, so ß is not ss");
+
+  Check(RopesUtf8.LowerFull(NIL) = NIL, "LowerFull(NIL) is NIL");
+  Check(RopesUtf8.UpperFull(NIL) = NIL, "UpperFull(NIL) is NIL");
+  Check(RopesUtf8.FoldFull(NIL) = NIL, "FoldFull(NIL) is NIL");
+  Clear(a); AddStr(a, "Straße"); Clear(w); AddStr(w, "STRASSE");
+  Is(RopesUtf8.UpperFull(ToRope(a, 0, a.n)), w, "UpperFull: ß raises to SS");
+  Clear(w); AddStr(w, "strasse");
+  Is(RopesUtf8.FoldFull(ToRope(a, 0, a.n)), w, "FoldFull: ß folds to ss");
+  Clear(a); AddRune(a, 1E9EH); Clear(w); AddStr(w, "ß");
+  Is(RopesUtf8.LowerFull(ToRope(a, 0, a.n)), w, "LowerFull: ẞ lowers to ß");
+  Clear(w); AddStr(w, "ss");
+  Is(RopesUtf8.FoldFull(ToRope(a, 0, a.n)), w, "FoldFull: ẞ folds to ss");
+  Clear(a); AddStr(a, "ΣΑΣ"); Clear(w); AddStr(w, "σασ");
+  Is(RopesUtf8.LowerFull(ToRope(a, 0, a.n)), w, "LowerFull: Σ lowers to σ, never the final ς");
+  Clear(a); AddRune(a, 130H); AddStr(a, "STANBUL");
+  Clear(w); AddStr(w, "i"); AddRune(w, 307H); AddStr(w, "stanbul");
+  Is(RopesUtf8.LowerFull(ToRope(a, 0, a.n)), w, "LowerFull: İ lowers to i and U+0307, as no language's rule applies");
+  Clear(w); AddStr(w, "istanbul");
+  Is(RopesUtf8.Lower(ToRope(a, 0, a.n)), w, "Lower: İ lowers to i alone (simple mapping)");
+  Clear(a); AddStr(a, "ißi"); Clear(w); AddStr(w, "ISSI");
+  Is(RopesUtf8.UpperFull(ToRope(a, 0, a.n)), w, "UpperFull: i raises to I, as no language's rule applies");
+  Clear(a); AddRune(a, 149H); AddRune(a, 0FB03H); AddRune(a, 390H);
+  Clear(w); AddRune(w, 2BCH); AddStr(w, "NFFI"); AddRune(w, 399H); AddRune(w, 308H); AddRune(w, 301H);
+  Is(RopesUtf8.UpperFull(ToRope(a, 0, a.n)), w, "UpperFull: ŉ, ﬃ and ΐ raise to two and three characters");
+  Clear(a); AddStr(a, "ä"); AddByte(a, 0FFH); AddStr(a, "ß"); AddByte(a, 0C3H);
+  Clear(w); AddStr(w, "Ä"); AddByte(w, 0FFH); AddStr(w, "SS"); AddByte(w, 0C3H);
+  Is(RopesUtf8.UpperFull(ToRope(a, 0, a.n)), w, "UpperFull: FF and a cut-off C3 pass through");
+  r := Ropes.FromString("ABC É 123");
+  Check(RopesUtf8.UpperFull(r) = r, "UpperFull: a rope it leaves unchanged is returned as itself");
+  Check(RopesUtf8.LowerFull(r) # r, "LowerFull: a rope it changes is a new rope")
 END CheckNamed;
 
 (* ---- Splits ---- *)
@@ -238,7 +283,8 @@ BEGIN
   CASE k OF
     0: AddStr(b, "Sofía Weiß — Σκιά, ÆØÅ æøå")
   | 1: AddRune(b, 212AH); AddRune(b, 250H); AddRune(b, 2C6FH); AddRune(b, 10400H); AddRune(b, 10428H);
-       AddRune(b, 1E9EH); AddRune(b, 3C2H); AddRune(b, 3D0H); AddRune(b, 130H); AddRune(b, 131H)
+       AddRune(b, 1E9EH); AddRune(b, 3C2H); AddRune(b, 3D0H); AddRune(b, 130H); AddRune(b, 131H);
+       AddRune(b, 149H); AddRune(b, 0FB03H); AddRune(b, 390H); AddRune(b, 1F80H); AddRune(b, 3A3H)
   | 2: AddByte(b, 0E2H); AddByte(b, 82H); AddStr(b, "Éx"); AddByte(b, 0F0H); AddByte(b, 90H);
        AddByte(b, 80H); AddRune(b, 10400H); AddByte(b, 0EDH); AddByte(b, 0A0H); AddByte(b, 80H);
        AddByte(b, 0C0H); AddByte(b, 0AFH); AddStr(b, "Ω"); AddByte(b, 0F4H); AddByte(b, 90H);
@@ -266,8 +312,8 @@ BEGIN
       END
     END
   END;
-  Check(bad1 = 0, "Lower, Upper and Fold of ropes cut once, at every byte, agree with the oracle");
-  Check(bad2 = 0, "Lower, Upper and Fold of ropes cut twice, at every pair of bytes, agree with the oracle");
+  Check(bad1 = 0, "Lower, Upper, Fold and the three ...Full of ropes cut once, at every byte, agree with the oracle");
+  Check(bad2 = 0, "Lower, Upper, Fold and the three ...Full of ropes cut twice, at every pair of bytes, agree with the oracle");
   Check(ropes > 5000, "cut twice: more than 5,000 ropes")
 END CheckSplits;
 
@@ -327,7 +373,7 @@ BEGIN
     l := Deep(b, TRUE); rd := Deep(b, FALSE);
     IF ~Agrees(l, b) OR ~Agrees(rd, b) OR ~Agrees(Ropes.Balance(l), b) THEN INC(bad) END
   END;
-  Check(bad = 0, "Lower, Upper and Fold of 20 random texts, left-deep, right-deep and balanced, agree with the oracle")
+  Check(bad = 0, "Lower, Upper, Fold and the three ...Full of 20 random texts, left-deep, right-deep and balanced, agree with the oracle")
 END CheckShapes;
 
 (* ---- hex mode ---- *)

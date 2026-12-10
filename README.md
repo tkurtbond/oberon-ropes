@@ -12,7 +12,9 @@ with a command for each exported operation.
 
 `RopesUtf8.Mod` maps a rope's case as UTF-8 (`Lower`, `Upper`, `Fold`,
 `CompareFold`, `EqualFold`), with simple Unicode case mapping from
-[pounicode](https://github.com/tkurtbond/pounicode)'s tables. It is
+[pounicode](https://github.com/tkurtbond/pounicode)'s tables, and in
+full (`LowerFull`, `UpperFull`, `FoldFull`: "ß" to "SS") a character
+at a time, as Haskell's `Data.Text` does. It is
 poc-only, as pounicode is, and `pocGNUmakefile` builds it as a second
 poc library, `ropesutf8`; `RopesUtf8Test.Mod` is its self-test.
 

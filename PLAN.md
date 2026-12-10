@@ -417,7 +417,8 @@ Progress. Each repo's own PLAN.md records the details:
     so the result has as many characters as the input. ova_fmt_po's
     comparisons lower rather than fold, to match Ada's `To_Lower`.
     Full mapping with a language, as `Utf8Strings` has, can be added
-    later if podoc needs it.
+    later if podoc needs it. (Full mapping without a language came
+    later, as `LowerFull` and the rest: see "As built".)
   - It decodes across leaf boundaries, since a multi-byte character
     can be split between two leaves. Walk the leaves, carrying a
     partial sequence over, rather than calling `ToChars`, which
@@ -460,6 +461,20 @@ Progress. Each repo's own PLAN.md records the details:
       `ropes`, in all four variants. It needs pounicode installed
       first, and the makefile says so if it isn't.
     - Used by ova_fmt_po's `OvaText.FoldCI` and `ToUpper`.
+    - `LowerFull`, `UpperFull` and `FoldFull` added (the user,
+      2026-12-10, for podoc): full mapping, a character alone, through
+      pounicode's new `Utf8Strings.LowerRunes`, `UpperRunes` and
+      `FoldRunes` (pounicode's design §9, decision 8). They take only
+      `SpecialCasing.txt`'s unconditional lines: "ß" raises to "SS",
+      "İ" lowers to "i" U+0307, and "Σ" always lowers to "σ", never
+      "ς". This is what Haskell's `Data.Text`, and so pandoc, does. No
+      mapping looks at a neighbour, so the leaf walk is unchanged.
+      Only the encoding of a mapping of several characters is new.
+      The oracle maps through the same `...Runes`, the samples gain
+      ŉ, ﬃ, ΐ, ᾀ and Σ, `Max` doubles to 16384 for the expansion, and
+      there are 16 new named checks: 47 in all. Planting a `Drain` that
+      wrote only a mapping's first character failed 10 checks, and a
+      `LowerFull` mapped simply failed 4.
 - **Percent encoding/decoding and `Unescape`**, from the Viewer
   modules in both cg_po repos. Low priority. A companion module at
   most.

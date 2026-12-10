@@ -68,8 +68,9 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   program or module needs its lines there as well as in the
   `GNUmakefile`.
 - **`RopesUtf8.Mod` and `RopesUtf8Test.Mod` are poc-only**, and voc
-  never builds them: `RopesUtf8` imports pounicode's `Utf8` and
-  `Unicode`, which need poc. `pocGNUmakefile` builds it as a second
+  never builds them: `RopesUtf8` imports pounicode's `Utf8`,
+  `Unicode` and `Utf8Strings`, which need poc. Its `...Full` mappings
+  need a pounicode with `Utf8Strings.UpperRunes` and the rest. `pocGNUmakefile` builds it as a second
   library, `ropesutf8`, against the `pounicode` library in
   `POCLIBDIR` (`make install` in `~/Repos/Oberon/pounicode`), so the
   `ropes` library doesn't depend on pounicode. `test-utf8` runs
