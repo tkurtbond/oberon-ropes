@@ -1,0 +1,8 @@
+# Ropes.Sort with a Compare-based Less; equal pieces stay together.
+program RopeTool
+arg sort
+arg pear,apple,fig,banana,apple
+arg ,
+status 0
+output
+apple,apple,banana,fig,pear

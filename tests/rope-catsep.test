@@ -1,0 +1,9 @@
+# Ropes.CatSep puts SEP between two non-empty ropes.
+program RopeTool
+arg catsep
+arg a
+arg , 
+arg b
+status 0
+output
+a, b

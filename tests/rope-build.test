@@ -1,0 +1,11 @@
+# Ropes.Builder: PutChar, PutString, PutInt of MIN(HUGEINT), PutRope, Built.
+program RopeTool
+arg build
+arg [
+arg x=
+arg --
+arg -9223372036854775808
+arg ]
+status 0
+output
+[x=-9223372036854775808]

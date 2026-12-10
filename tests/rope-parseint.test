@@ -1,0 +1,8 @@
+# Ropes.ParseInt from position 2: the value, then the position after it.
+program RopeTool
+arg parseint
+arg ab-123cd
+arg 2
+status 0
+output
+-123 6

@@ -1,0 +1,9 @@
+# Ropes.PadLeft pads on the left to WIDTH.
+program RopeTool
+arg padleft
+arg 42
+arg 6
+arg 0
+status 0
+output
+000042

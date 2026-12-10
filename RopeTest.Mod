@@ -17,6 +17,7 @@ VAR
   chunkEmpty: BOOLEAN;
   chunkLens: ARRAY 8 OF LONGINT;
   chunkAcc: Ropes.Rope;
+  bigText, bigExpect: ARRAY 200000 OF CHAR;
 
 PROCEDURE Check(cond: BOOLEAN; name: ARRAY OF CHAR);
 BEGIN
@@ -1456,6 +1457,528 @@ BEGIN
   Check((Ropes.Hash(NIL) = 0) & (Ropes.HashNoCase(NIL) = 0), "Hash of NIL is 0")
 END CheckHash;
 
+(* The length of s, up to its 0X. *)
+PROCEDURE SLen(VAR s: ARRAY OF CHAR): LONGINT;
+  VAR n: LONGINT;
+BEGIN
+  n := 0;
+  WHILE (n < LEN(s)) & (s[n] # 0X) DO INC(n) END;
+  RETURN n
+END SLen;
+
+(* Whether r is exactly a[start .. start + len - 1], 0X and all. *)
+PROCEDURE RopeIs(r: Ropes.Rope; VAR a: ARRAY OF CHAR; start, len: LONGINT): BOOLEAN;
+  VAR c: Ropes.Chars; k: LONGINT;
+BEGIN
+  IF Ropes.Length(r) # len THEN RETURN FALSE END;
+  c := Ropes.ToChars(r);
+  FOR k := 0 TO len - 1 DO
+    IF c[k] # a[start + k] THEN RETURN FALSE END
+  END;
+  RETURN TRUE
+END RopeIs;
+
+(* Bug B1: start + len wrapped negative in Substring's clamp, and the
+   leaf copy then ran past the end. *)
+PROCEDURE CheckHugeLen;
+  VAR r: Ropes.Rope;
+BEGIN
+  r := Chunked("abcdefghijklmnopqrstuvwxyzABCDEFGHIJ", 36, 17);
+  Check(StrEq(Ropes.Substring(r, 2, MAX(LONGINT)), "cdefghijklmnopqrstuvwxyzABCDEFGHIJ")
+        & StrEq(Ropes.Substring(r, 35, MAX(LONGINT)), "J") & (Ropes.Substring(r, 36, MAX(LONGINT)) = NIL)
+        & StrEq(Ropes.Substring(r, -5, MAX(LONGINT)), "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ"),
+    "Substring: a len of MAX(LONGINT) clamps to the end (Bug B1)");
+  Check(StrEq(Ropes.Remove(r, 2, MAX(LONGINT)), "ab") & StrEq(Ropes.Remove(r, 35, MAX(LONGINT)), "abcdefghijklmnopqrstuvwxyzABCDEFGHI"),
+    "Remove: a len of MAX(LONGINT) removes to the end");
+  Check(StrEq(Ropes.Replace(r, 2, MAX(LONGINT), Ropes.FromString("!")), "ab!"),
+    "Replace: a len of MAX(LONGINT) replaces to the end")
+END CheckHugeLen;
+
+(* ParseInt's answer the slow way, for numbers short enough that the
+   sum cannot overflow. *)
+PROCEDURE NaiveParse(VAR text: ARRAY OF CHAR; n, from: LONGINT; VAR value: HUGEINT; VAR next: LONGINT): BOOLEAN;
+  VAR k: LONGINT; neg: BOOLEAN;
+BEGIN
+  value := 0; next := from;
+  IF (from < 0) OR (from >= n) THEN RETURN FALSE END;
+  k := from; neg := text[k] = "-";
+  IF (text[k] = "-") OR (text[k] = "+") THEN INC(k) END;
+  IF (k >= n) OR (text[k] < "0") OR (text[k] > "9") THEN RETURN FALSE END;
+  WHILE (k < n) & (text[k] >= "0") & (text[k] <= "9") DO
+    value := value * 10 + ORD(text[k]) - ORD("0"); INC(k)
+  END;
+  IF neg THEN value := -value END;
+  next := k;
+  RETURN TRUE
+END NaiveParse;
+
+PROCEDURE Parses(s: ARRAY OF CHAR; from: LONGINT; ok: BOOLEAN; value: HUGEINT; next: LONGINT): BOOLEAN;
+  VAR v: HUGEINT; nx: LONGINT;
+BEGIN
+  v := Ropes.ParseInt(Ropes.FromString(s), from, nx);
+  RETURN ((nx # from) = ok) & (v = value) & (nx = next)
+END Parses;
+
+PROCEDURE CheckParseInt;
+  VAR text, buf: ARRAY 160 OF CHAR; r: Ropes.Rope; n, k, from, next, next2: LONGINT; shape: INTEGER;
+    v, v2, p: HUGEINT; ok, okShapes: BOOLEAN;
+BEGIN
+  n := 150;
+  FOR k := 0 TO n - 1 DO
+    CASE k MOD 20 OF
+      0 .. 14: text[k] := CHR(ORD("0") + (k * 7) MOD 10)
+    | 15, 19: text[k] := "+"
+    | 16, 17: text[k] := "-"
+    | 18: text[k] := "x"
+    ELSE (* k MOD 20 is always covered *)
+    END
+  END;
+  text[n] := 0X;
+  okShapes := TRUE;
+  FOR shape := 0 TO 3 DO
+    r := Shaped(text, n, shape);
+    FOR from := -2 TO n + 2 DO
+      v := Ropes.ParseInt(r, from, next);
+      ok := next # from;
+      IF (ok # NaiveParse(text, n, from, v2, next2)) OR (v # v2) OR (next # next2) THEN okShapes := FALSE END
+    END
+  END;
+  Check(okShapes, "ParseInt: from every position of digits, signs and letters, four tree shapes, agrees with a naive parser");
+  ok := TRUE;
+  FOR k := -20000 TO 20000 DO
+    ok := ok & (Ropes.ParseInt(Ropes.FromInt(k), 0, next) = k) & (next = Ropes.Length(Ropes.FromInt(k)))
+  END;
+  p := 1;
+  WHILE p <= MAX(HUGEINT) DIV 10 DO
+    p := p * 10;
+    NaiveInt(p - 1, buf); ok := ok & Parses(buf, 0, TRUE, p - 1, SLen(buf));
+    NaiveInt(p, buf); ok := ok & Parses(buf, 0, TRUE, p, SLen(buf));
+    NaiveInt(-p, buf); ok := ok & Parses(buf, 0, TRUE, -p, SLen(buf));
+    NaiveInt(1 - p, buf); ok := ok & Parses(buf, 0, TRUE, 1 - p, SLen(buf))
+  END;
+  Check(ok, "ParseInt: FromInt's output, -20000 to 20000 and each power of 10 to 10^18 and its neighbours, parses back");
+  Check(Parses("9223372036854775807", 0, TRUE, MAX(HUGEINT), 19) & Parses("+9223372036854775807", 0, TRUE, MAX(HUGEINT), 20)
+        & Parses("-9223372036854775808", 0, TRUE, MIN(HUGEINT), 20)
+        & Parses("0000000000000000000009223372036854775807", 0, TRUE, MAX(HUGEINT), 40),
+    "ParseInt: MAX(HUGEINT) and MIN(HUGEINT), signed and with leading zeros");
+  Check(Parses("9223372036854775808", 0, FALSE, 0, 0) & Parses("-9223372036854775809", 0, FALSE, 0, 0)
+        & Parses("+9223372036854775808", 0, FALSE, 0, 0) & Parses("x99999999999999999999", 1, FALSE, 0, 1)
+        & Parses("-92233720368547758080", 0, FALSE, 0, 0),
+    "ParseInt: one past either end of HUGEINT fails, value 0, next from");
+  Check(Parses("+", 0, FALSE, 0, 0) & Parses("-x", 0, FALSE, 0, 0) & Parses("x1", 0, FALSE, 0, 0) & Parses("1", 1, FALSE, 0, 1)
+        & Parses("1", -1, FALSE, 0, -1) & Parses("", 0, FALSE, 0, 0) & Parses("--1", 0, FALSE, 0, 0),
+    "ParseInt: no digits, or from out of range, fails, value 0, next from");
+  Check(Parses("ab-0cd", 2, TRUE, 0, 4) & Parses("ab12cd", 2, TRUE, 12, 4) & Parses("12 34", 2, FALSE, 0, 2) & Parses("12 34", 3, TRUE, 34, 5),
+    "ParseInt: stops at the first non-digit; next is where it stopped")
+END CheckParseInt;
+
+(* JoinRope's answer the slow way: p's pieces, as strings, with sep
+   between each two, clamped as JoinRope clamps. *)
+PROCEDURE NaiveJoin(p: Ropes.Pieces; from, n: LONGINT; sep: ARRAY OF CHAR; VAR out: ARRAY OF CHAR; VAR len: LONGINT);
+  VAR piece: ARRAY 64 OF CHAR; i, k: LONGINT;
+BEGIN
+  len := 0;
+  IF from < 0 THEN from := 0 END;
+  IF n > LEN(p^) - from THEN n := LEN(p^) - from END;
+  FOR i := from TO from + n - 1 DO
+    IF i > from THEN
+      k := 0; WHILE sep[k] # 0X DO out[len] := sep[k]; INC(len); INC(k) END
+    END;
+    ToStr(p[i], piece);
+    k := 0; WHILE piece[k] # 0X DO out[len] := piece[k]; INC(len); INC(k) END
+  END
+END NaiveJoin;
+
+PROCEDURE CheckJoin;
+  VAR p: Ropes.Pieces; m, i, from, n, len: LONGINT; out: ARRAY 512 OF CHAR; r: Ropes.Rope; ok, okNil: BOOLEAN;
+BEGIN
+  ok := TRUE; okNil := TRUE;
+  FOR m := 1 TO 7 DO
+    NEW(p, m);
+    FOR i := 0 TO m - 1 DO
+      IF i MOD 3 = 2 THEN p[i] := NIL ELSE p[i] := Ropes.Cat(Ropes.FromString("piece"), Ropes.FromInt(i * 11)) END
+    END;
+    FOR from := -2 TO m + 2 DO
+      FOR n := -2 TO m + 2 DO
+        r := Ropes.Join(p, from, n, ", ");
+        NaiveJoin(p, from, n, ", ", out, len);
+        IF ~RopeIs(r, out, 0, len) THEN ok := FALSE END;
+        IF (len = 0) & (r # NIL) THEN okNil := FALSE END;
+        r := Ropes.JoinRope(p, from, n, NIL);
+        NaiveJoin(p, from, n, "", out, len);
+        IF ~RopeIs(r, out, 0, len) THEN ok := FALSE END
+      END
+    END
+  END;
+  Check(ok, "Join, JoinRope: 1 to 7 pieces, some empty, every from and n from -2 to past the end, agree with a naive join");
+  Check(okNil & (Ropes.Join(NIL, 0, 5, ",") = NIL), "Join: NIL when no pieces are left, or p is NIL");
+  NEW(p, 1000);
+  FOR i := 0 TO 999 DO p[i] := Ropes.FromChar(CHR(ORD("a") + i MOD 26)) END;
+  r := Ropes.Join(p, 0, 1000, "");
+  Check((Ropes.Length(r) = 1000) & (Ropes.Depth(r) <= 20), "Join: 1000 one-character pieces make a balanced rope");
+  r := Ropes.FromString("a,b,,c");
+  Check(StrEq(Ropes.Join(Ropes.SplitArray(r, ","), 0, 4, ";"), "a;b;;c"), "Join: the inverse of SplitArray")
+END CheckJoin;
+
+PROCEDURE CheckCatSepAndEnclose;
+  VAR r: Ropes.Rope;
+BEGIN
+  r := NIL;
+  r := Ropes.CatSep(r, ", ", Ropes.FromString("a"));
+  r := Ropes.CatSep(r, ", ", Ropes.FromString("b"));
+  r := Ropes.CatSep(r, ", ", NIL);
+  r := Ropes.CatSep(r, ", ", Ropes.FromString("c"));
+  Check(StrEq(r, "a, b, , c"), "CatSep: no separator before the first item; one before every later one, even an empty one");
+  Check(Ropes.CatSep(NIL, ",", NIL) = NIL, "CatSep: NIL and NIL is NIL");
+  Check(StrEq(Ropes.Enclose(Ropes.FromString("x"), "(", ")"), "(x)") & StrEq(Ropes.Enclose(NIL, "**", "**"), "****")
+        & StrEq(Ropes.Enclose(Ropes.FromString("x"), "", ""), "x") & (Ropes.Enclose(NIL, "", "") = NIL),
+    "Enclose")
+END CheckCatSepAndEnclose;
+
+PROCEDURE NaiveReplaceAll(VAR text: ARRAY OF CHAR; n: LONGINT; VAR pat: ARRAY OF CHAR; VAR by: ARRAY OF CHAR;
+                          VAR out: ARRAY OF CHAR; VAR outLen: LONGINT);
+  VAR k, j, patLen: LONGINT;
+BEGIN
+  patLen := SLen(pat);
+  k := 0; outLen := 0;
+  WHILE k < n DO
+    IF (patLen > 0) & NaiveMatch(text, n, k, pat, patLen) THEN
+      j := 0; WHILE by[j] # 0X DO out[outLen] := by[j]; INC(outLen); INC(j) END;
+      INC(k, patLen)
+    ELSE
+      out[outLen] := text[k]; INC(outLen); INC(k)
+    END
+  END
+END NaiveReplaceAll;
+
+PROCEDURE CheckReplaceAll;
+  VAR text: ARRAY 128 OF CHAR; out: ARRAY 512 OF CHAR; pats: ARRAY 9 OF ARRAY 8 OF CHAR; bys: ARRAY 3 OF ARRAY 4 OF CHAR;
+    r, res: Ropes.Rope; n, k, len: LONGINT; shape, pi, bi: INTEGER; ok: BOOLEAN;
+BEGIN
+  n := 90;
+  FOR k := 0 TO n - 1 DO
+    IF k MOD 13 = 12 THEN text[k] := "c" ELSIF k MOD 7 = 6 THEN text[k] := "b" ELSE text[k] := "a" END
+  END;
+  text[n] := 0X;
+  pats[0] := "a"; pats[1] := "aa"; pats[2] := "aaa"; pats[3] := "ab"; pats[4] := "ba";
+  pats[5] := "aaaaaab"; pats[6] := "c"; pats[7] := "x"; pats[8] := "";
+  bys[0] := ""; bys[1] := "XY"; bys[2] := "Q";
+  ok := TRUE;
+  FOR shape := 0 TO 3 DO
+    r := Shaped(text, n, shape);
+    FOR pi := 0 TO 8 DO
+      FOR bi := 0 TO 2 DO
+        res := Ropes.ReplaceAll(r, pats[pi], Ropes.FromString(bys[bi]));
+        NaiveReplaceAll(text, n, pats[pi], bys[bi], out, len);
+        IF ~RopeIs(res, out, 0, len) THEN ok := FALSE END
+      END
+    END
+  END;
+  Check(ok, "ReplaceAll: nine patterns, three replacements, four tree shapes, agree with a naive replace");
+  r := Shaped(text, n, 0);
+  Check((Ropes.ReplaceAll(r, "x", NIL) = r) & (Ropes.ReplaceAll(r, "", NIL) = r) & (Ropes.ReplaceAll(NIL, "a", r) = NIL),
+    "ReplaceAll: r itself when pattern is empty or absent");
+  Check(StrEq(Ropes.ReplaceAll(Ropes.FromString("aaaa"), "aa", Ropes.FromString("b")), "bb"), "ReplaceAll: matches do not overlap")
+END CheckReplaceAll;
+
+PROCEDURE CheckLines;
+  VAR text: ARRAY 128 OF CHAR; p: Ropes.Pieces; r: Ropes.Rope; n, k, start, idx: LONGINT; shape: INTEGER; ok: BOOLEAN;
+BEGIN
+  FOR k := 0 TO 99 DO
+    IF (k MOD 7 = 3) OR (k MOD 11 = 4) THEN text[k] := 0AX
+    ELSIF k MOD 13 = 2 THEN text[k] := 0DX
+    ELSE text[k] := CHR(ORD("a") + k MOD 26)
+    END
+  END;
+  ok := TRUE;
+  FOR n := 1 TO 100 DO
+    FOR shape := 0 TO 3 DO
+      r := Shaped(text, n, shape);
+      p := Ropes.Lines(r);
+      start := 0; idx := 0;
+      FOR k := 0 TO n - 1 DO
+        IF text[k] = 0AX THEN
+          IF (p = NIL) OR (idx >= LEN(p^)) OR ~RopeIs(p[idx], text, start, k - start) THEN ok := FALSE END;
+          INC(idx); start := k + 1
+        END
+      END;
+      IF start < n THEN
+        IF (p = NIL) OR (idx >= LEN(p^)) OR ~RopeIs(p[idx], text, start, n - start) THEN ok := FALSE END;
+        INC(idx)
+      END;
+      IF (p = NIL) OR (LEN(p^) # idx) THEN ok := FALSE END
+    END
+  END;
+  Check(ok, "Lines: lengths 1 to 100, with blank lines, carriage returns and either ending, four tree shapes, agree with a naive split");
+  Check(Ropes.Lines(NIL) = NIL, "Lines of NIL is NIL");
+  p := Ropes.Lines(Ropes.FromString("a"));
+  ok := (LEN(p^) = 1) & StrEq(p[0], "a");
+  p := Ropes.Lines(Ropes.FromChar(0AX));
+  ok := ok & (LEN(p^) = 1) & (p[0] = NIL);
+  Check(ok, "Lines: a has one line, a; a line feed alone is one empty line")
+END CheckLines;
+
+PROCEDURE CheckPad;
+  VAR text, out: ARRAY 64 OF CHAR; r, a, b: Ropes.Rope; n, w, k: LONGINT; ok, same: BOOLEAN;
+BEGIN
+  FOR k := 0 TO 29 DO text[k] := CHR(ORD("A") + k) END;
+  ok := TRUE; same := TRUE;
+  FOR n := 0 TO 30 DO
+    r := Chunked(text, n, 17);
+    FOR w := -2 TO 40 DO
+      a := Ropes.PadLeft(r, w, ".");
+      b := Ropes.PadRight(r, w, ".");
+      IF w <= n THEN
+        same := same & (a = r) & (b = r)
+      ELSE
+        FOR k := 0 TO w - n - 1 DO out[k] := "." END;
+        FOR k := 0 TO n - 1 DO out[w - n + k] := text[k] END;
+        ok := ok & RopeIs(a, out, 0, w);
+        FOR k := 0 TO n - 1 DO out[k] := text[k] END;
+        FOR k := n TO w - 1 DO out[k] := "." END;
+        ok := ok & RopeIs(b, out, 0, w)
+      END
+    END
+  END;
+  Check(ok, "PadLeft, PadRight: lengths 0 to 30, widths -2 to 40, agree with a naive pad");
+  Check(same, "PadLeft, PadRight: r itself when it is already as wide")
+END CheckPad;
+
+PROCEDURE CheckBuilder;
+  VAR b: Ropes.Builder; r, mid: Ropes.Rope; s: ARRAY 64 OF CHAR; k, j, len, midLen: LONGINT; v: HUGEINT; ok: BOOLEAN;
+
+  PROCEDURE Expect(VAR a: ARRAY OF CHAR; start, n: LONGINT);
+    VAR i: LONGINT;
+  BEGIN
+    FOR i := 0 TO n - 1 DO bigExpect[len + i] := a[start + i] END;
+    INC(len, n)
+  END Expect;
+
+BEGIN
+  FOR k := 0 TO LEN(bigText) - 1 DO bigText[k] := CHR(k MOD 251) END;
+  Ropes.StartBuilder(b);
+  Check(Ropes.Built(b) = NIL, "Builder: Built of a new one is NIL");
+  len := 0; midLen := 0; mid := NIL;
+  FOR k := 0 TO 1999 DO
+    IF k MOD 211 = 210 THEN
+      j := 1025 + k MOD 900;
+      Ropes.PutRope(b, Chunked(bigText, j, 23)); Expect(bigText, 0, j)
+    ELSE
+      CASE k MOD 5 OF
+        0: Ropes.PutChar(b, CHR(k MOD 256)); s[0] := CHR(k MOD 256); Expect(s, 0, 1)
+      | 1: j := k MOD 40;
+           s[j] := 0X; WHILE j > 0 DO DEC(j); s[j] := CHR(ORD("a") + j) END;
+           Ropes.PutString(b, s); Expect(s, 0, SLen(s))
+      | 2: v := (k - 1000) * 1000003;
+           IF k = 2 THEN v := MIN(HUGEINT) + 1 ELSIF k = 7 THEN v := MAX(HUGEINT) END;
+           Ropes.PutInt(b, v); NaiveInt(v, s); Expect(s, 0, SLen(s))
+      | 3: j := k MOD 300;
+           Ropes.PutRope(b, Chunked(bigText, j, 17)); Expect(bigText, 0, j)
+      | 4: Ropes.PutRope(b, NIL)
+      ELSE (* k MOD 5 is always covered *)
+      END
+    END;
+    IF k = 1000 THEN mid := Ropes.Built(b); midLen := len END
+  END;
+  r := Ropes.Built(b);
+  ok := RopeIs(mid, bigExpect, 0, midLen) & RopeIs(r, bigExpect, 0, len);
+  Check(ok & (len > 3 * 4096),
+    "Builder: 2000 puts of characters, strings, numbers and short and long ropes agree with a naive copy, and Built in the middle keeps the rest");
+  Check(RopeIs(Ropes.Built(b), bigExpect, 0, len), "Builder: Built twice gives the same text");
+  Ropes.StartBuilder(b);
+  Ropes.PutString(b, "x");
+  Check(StrEq(Ropes.Built(b), "x"), "Builder: StartBuilder empties it");
+  Ropes.StartBuilder(b);
+  Ropes.PutInt(b, MIN(HUGEINT)); Ropes.PutChar(b, " "); Ropes.PutInt(b, 0);
+  Check(StrEq(Ropes.Built(b), "-9223372036854775808 0"), "Builder: PutInt of MIN(HUGEINT) and 0")
+END CheckBuilder;
+
+PROCEDURE CheckUtf8AndLongestRun;
+  VAR text: ARRAY 300 OF CHAR; r: Ropes.Rope; n, k, run, maxA, maxB, naive, runLen: LONGINT; shape: INTEGER; okU, okRun: BOOLEAN;
+BEGIN
+  FOR k := 0 TO 255 DO text[k] := CHR((k * 7) MOD 256) END;
+  okU := TRUE;
+  FOR shape := 0 TO 3 DO
+    r := Shaped(text, 256, shape);
+    naive := 0;
+    FOR k := 0 TO 255 DO IF (ORD(text[k]) < 80H) OR (ORD(text[k]) > 0BFH) THEN INC(naive) END END;
+    okU := okU & (Ropes.Utf8Length(r) = naive)
+  END;
+  text[0] := "h"; text[1] := 0C3X; text[2] := 0A9X; text[3] := "l"; text[4] := "l"; text[5] := "o";
+  okU := okU & (Ropes.Utf8Length(Ropes.FromSubstring(text, 0, 6)) = 5) & (Ropes.Utf8Length(NIL) = 0);
+  Check(okU, "Utf8Length: every byte, four tree shapes, agrees with a naive count; h\C3\A9llo is 5");
+  n := 0; runLen := 1;
+  WHILE n < 280 DO
+    FOR k := 0 TO runLen - 1 DO
+      IF n < 280 THEN
+        IF ODD(runLen) THEN text[n] := "a" ELSE text[n] := "b" END;
+        INC(n)
+      END
+    END;
+    runLen := (runLen * 5 + 3) MOD 41
+  END;
+  okRun := TRUE;
+  FOR n := 0 TO 280 DO
+    maxA := 0; maxB := 0; run := 0;
+    FOR k := 0 TO n - 1 DO
+      IF (k > 0) & (text[k] = text[k - 1]) THEN INC(run) ELSE run := 1 END;
+      IF (text[k] = "a") & (run > maxA) THEN maxA := run END;
+      IF (text[k] = "b") & (run > maxB) THEN maxB := run END
+    END;
+    FOR shape := 0 TO 3 DO
+      r := Shaped(text, n, shape);
+      okRun := okRun & (Ropes.LongestRun(r, "a") = maxA) & (Ropes.LongestRun(r, "b") = maxB) & (Ropes.LongestRun(r, "c") = 0)
+    END
+  END;
+  Check(okRun, "LongestRun: runs of 1 to 40 across leaves, every prefix, four tree shapes, agree with a naive count")
+END CheckUtf8AndLongestRun;
+
+PROCEDURE IsBlank(ch: CHAR): BOOLEAN;
+BEGIN
+  RETURN (ch = " ") OR (ch = 9X) OR (ch = 0AX) OR (ch = 0CX) OR (ch = 0DX)
+END IsBlank;
+
+PROCEDURE CheckCollapseBlanks;
+  VAR text, out: ARRAY 160 OF CHAR; r: Ropes.Rope; n, k, len: LONGINT; shape: INTEGER; ok, any, blank: BOOLEAN;
+BEGIN
+  FOR k := 0 TO 149 DO
+    CASE (k * 11) MOD 17 OF
+      0, 1: text[k] := " "
+    | 2: text[k] := 9X
+    | 3: text[k] := 0AX
+    | 4: text[k] := 0DX
+    | 5: text[k] := 0CX
+    | 6: text[k] := 0BX
+    ELSE text[k] := CHR(ORD("a") + k MOD 26)
+    END
+  END;
+  ok := TRUE;
+  FOR n := 0 TO 150 DO
+    len := 0; any := FALSE; blank := FALSE;
+    FOR k := 0 TO n - 1 DO
+      IF IsBlank(text[k]) THEN blank := any
+      ELSE
+        IF blank THEN out[len] := " "; INC(len); blank := FALSE END;
+        out[len] := text[k]; INC(len); any := TRUE
+      END
+    END;
+    FOR shape := 0 TO 3 DO
+      ok := ok & RopeIs(Ropes.CollapseBlanks(Shaped(text, n, shape)), out, 0, len)
+    END
+  END;
+  Check(ok, "CollapseBlanks: every prefix of words and whitespace, four tree shapes, agrees with a naive collapse");
+  Check(Ropes.CollapseBlanks(Ropes.Cat(Ropes.FromChar(9X), Ropes.FromString("  "))) = NIL, "CollapseBlanks: all whitespace gives NIL")
+END CheckCollapseBlanks;
+
+PROCEDURE NaiveWrap(VAR text: ARRAY OF CHAR; n, width: LONGINT; VAR out: ARRAY OF CHAR; VAR len: LONGINT);
+  VAR k, start, curW: LONGINT;
+BEGIN
+  len := 0; curW := -1; k := 0;
+  LOOP
+    WHILE (k < n) & IsBlank(text[k]) DO INC(k) END;
+    IF k = n THEN EXIT END;
+    start := k;
+    WHILE (k < n) & ~IsBlank(text[k]) DO INC(k) END;
+    IF curW < 0 THEN curW := k - start
+    ELSIF curW + 1 + k - start <= width THEN out[len] := " "; INC(len); INC(curW, 1 + k - start)
+    ELSE out[len] := "|"; INC(len); curW := k - start
+    END;
+    WHILE start < k DO out[len] := text[start]; INC(len); INC(start) END
+  END
+END NaiveWrap;
+
+PROCEDURE CheckWrap;
+  VAR text, out: ARRAY 160 OF CHAR; r: Ropes.Rope; p, q: Ropes.Pieces; n, k, w, len: LONGINT; shape: INTEGER; ok: BOOLEAN;
+BEGIN
+  FOR k := 0 TO 149 DO
+    CASE (k * 5) MOD 19 OF
+      0, 1: text[k] := " "
+    | 2: text[k] := 0AX
+    ELSE text[k] := CHR(ORD("a") + k MOD 26)
+    END
+  END;
+  ok := TRUE;
+  n := 0;
+  WHILE n <= 150 DO
+    FOR w := 0 TO 30 DO
+      NaiveWrap(text, n, w, out, len);
+      FOR shape := 0 TO 3 DO
+        r := Shaped(text, n, shape);
+        p := Ropes.Wrap(r, w, NIL);
+        ok := ok & RopeIs(Ropes.Join(p, 0, LEN(p^), "|"), out, 0, len)
+      END
+    END;
+    INC(n, 3)
+  END;
+  Check(ok, "Wrap: prefixes of words and whitespace, widths 0 to 30, four tree shapes, agree with a naive greedy fill");
+  p := Ropes.Wrap(NIL, 10, NIL);
+  Check((LEN(p^) = 1) & (p[0] = NIL), "Wrap: no words give one empty line");
+  text[0] := 0C3X; text[1] := 0A9X; text[2] := 0C3X; text[3] := 0A9X; text[4] := " "; text[5] := 0C3X; text[6] := 0A9X;
+  r := Ropes.FromSubstring(text, 0, 7);
+  p := Ropes.Wrap(r, 4, Ropes.Utf8Length);
+  q := Ropes.Wrap(r, 4, NIL);
+  Check((LEN(p^) = 1) & (LEN(q^) = 2),
+    "Wrap: a measure of Utf8Length counts characters, not bytes")
+END CheckWrap;
+
+PROCEDURE FirstLess(a, b: Ropes.Rope): BOOLEAN;
+BEGIN
+  RETURN Ropes.Fetch(a, 0) < Ropes.Fetch(b, 0)
+END FirstLess;
+
+PROCEDURE RopeLess(a, b: Ropes.Rope): BOOLEAN;
+BEGIN
+  RETURN Ropes.Compare(a, b) < 0
+END RopeLess;
+
+(* The tag Sort's check puts after each piece's key: its first place. *)
+PROCEDURE Tag(r: Ropes.Rope): HUGEINT;
+  VAR v: HUGEINT; next: LONGINT;
+BEGIN
+  v := Ropes.ParseInt(r, 1, next);
+  IF next = 1 THEN v := -1 END;
+  RETURN v
+END Tag;
+
+PROCEDURE CheckSort;
+  VAR p: Ropes.Pieces; seen: ARRAY 64 OF BOOLEAN; m, i, from, n, f, cnt: LONGINT; t: HUGEINT; ok: BOOLEAN;
+BEGIN
+  ok := TRUE;
+  FOR m := 1 TO 40 DO
+    NEW(p, m);
+    FOR from := -1 TO m + 1 DO
+      FOR n := -1 TO m + 2 DO
+        FOR i := 0 TO m - 1 DO
+          p[i] := Ropes.Cat(Ropes.FromChar(CHR(ORD("a") + (i * 7) MOD 5)), Ropes.FromInt(i))
+        END;
+        Ropes.Sort(p, from, n, FirstLess);
+        f := from; IF f < 0 THEN f := 0 END;
+        cnt := n; IF cnt > m - f THEN cnt := m - f END;
+        IF cnt < 0 THEN cnt := 0 END;
+        FOR i := 0 TO m - 1 DO seen[i] := FALSE END;
+        FOR i := 0 TO m - 1 DO
+          t := Tag(p[i]);
+          IF (i < f) OR (i >= f + cnt) THEN
+            ok := ok & (t = i)
+          ELSE
+            ok := ok & (t >= f) & (t < f + cnt) & ~seen[t];
+            IF (t >= 0) & (t < m) THEN seen[t] := TRUE END;
+            IF i > f THEN
+              ok := ok & ~FirstLess(p[i], p[i - 1]) & (FirstLess(p[i - 1], p[i]) OR (Tag(p[i - 1]) < t))
+            END
+          END
+        END
+      END
+    END
+  END;
+  Check(ok, "Sort: 1 to 40 pieces, every from and n, sorted by key, stable, and nothing outside the range moved");
+  p := Ropes.SplitArray(Ropes.FromString("pear apple fig banana apple"), " ");
+  Ropes.Sort(p, 0, LEN(p^), RopeLess);
+  Check(StrEq(Ropes.Join(p, 0, LEN(p^), " "), "apple apple banana fig pear"), "Sort: words by Compare");
+  Ropes.Sort(NIL, 0, 5, RopeLess);
+  Check(TRUE, "Sort: NIL does nothing")
+END CheckSort;
+
 PROCEDURE Summary;
 BEGIN
   Out.Ln;
@@ -1508,5 +2031,17 @@ BEGIN
   CheckTranslate;
   CheckCompareStringAndNoCase;
   CheckHash;
+  CheckHugeLen;
+  CheckParseInt;
+  CheckJoin;
+  CheckCatSepAndEnclose;
+  CheckReplaceAll;
+  CheckLines;
+  CheckPad;
+  CheckBuilder;
+  CheckUtf8AndLongestRun;
+  CheckCollapseBlanks;
+  CheckWrap;
+  CheckSort;
   Summary
 END RopeTest.

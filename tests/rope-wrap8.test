@@ -1,0 +1,8 @@
+# Ropes.Wrap with Utf8Length as the measure: four characters fit in 4.
+program RopeTool
+arg wrap8
+arg éé é
+arg 4
+status 0
+output
+|éé é|

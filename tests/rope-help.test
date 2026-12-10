@@ -180,3 +180,48 @@ matchat S POS P  Print TRUE or FALSE: whether P occurs in S at POS.
 
 tochars S  Print the length of ToChars(S), which counts the 0X it ends with, a space, and its characters.
 
+
+join S SPLIT FROM N SEP  Print N of the pieces of S split on SPLIT, from piece FROM on, joined with SEP.
+
+
+catsep R SEP S  Print R, SEP and S; just S if R is empty.
+
+
+replaceall S PATTERN BY  Print S with every PATTERN replaced by BY.
+
+
+padleft S WIDTH CH  Print S with CH before it to make it WIDTH long.
+
+
+padright S WIDTH CH  Print S with CH after it to make it WIDTH long.
+
+
+build CH S N R  Print what a Builder holds after PutChar CH, PutString S, PutInt N and PutRope R.
+
+
+parseint S FROM  Print the integer ParseInt reads in S at FROM and the position after it; 0 and FROM if none.
+
+
+splitlines FILE  Print the number of Lines in FILE, then each line, escaped.
+
+
+utf8len S  Print the number of UTF-8 characters in S.
+
+
+longestrun S CH  Print the length of the longest run of CH in S.
+
+
+collapse S  Print S with each run of whitespace made one space, none at either end.
+
+
+enclose S L R  Print L, S and R.
+
+
+wrap S WIDTH  Print the words of S filled into lines WIDTH wide, each between |s.
+
+
+wrap8 S WIDTH  As wrap, but measuring UTF-8 characters rather than bytes.
+
+
+sort S SEP  Print the pieces of S split on SEP, sorted, joined with SEP.
+

@@ -96,6 +96,11 @@ documentation.
     (commit `377d6a7`).
   - Use `HUGEINT` (64 bits) for values that need more, as `Hash` does.
   - `MaxDepth = 44` is derived from `LONGINT`'s width.
+- **An exported `VAR` parameter of type `HUGEINT` can't take an
+  importer's `HUGEINT` variable** (vishap-bugs issue 24, still in
+  5.4.3): the importer sees it as `SYSTEM.INT64`, and voc rejects the
+  call with err 123. It works within the module. So return a `HUGEINT`
+  as the result, as `ParseInt` does.
 - **`x DIV y` and `x MOD y` go wrong for `x` within `y - 1` of
   `MIN(HUGEINT)`**: `MIN(HUGEINT) DIV 10` comes out positive. The
   floored divide apparently subtracts `y - 1` first, which wraps. So

@@ -1,0 +1,8 @@
+# Ropes.Wrap of the empty rope is one empty line.
+program RopeTool
+arg wrap
+arg
+arg 5
+status 0
+output
+||

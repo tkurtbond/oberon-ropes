@@ -1,0 +1,7 @@
+# Ropes.Lines of the empty rope is no lines.
+program RopeTool
+arg splitlines
+arg tests/data/empty.txt
+status 0
+output
+0

@@ -50,13 +50,17 @@ MODULE Ropes;
    Added for this module's own users, after a survey of the programs
    that import it found each had written them for itself: AppendString
    and PrependString, FromInt, HasPrefix, HasSuffix and MatchAt, and
-   ToChars with its Chars type.
+   ToChars with its Chars type; then ParseInt, Join and JoinRope,
+   CatSep, ReplaceAll, Lines, PadLeft and PadRight, the Builder
+   (StartBuilder, PutChar, PutString, PutInt, PutRope, Built),
+   Utf8Length, LongestRun, CollapseBlanks, Enclose, Wrap with its
+   Measure type, and Sort with its Less type.
 
    FromChars and FromSubchars are FromString and FromSubstring for a big
    buffer: they take it by reference, where a value open array is copied
    onto the stack, and one of a few megabytes overflows it.
 
-   This is voc-only for now: it is not built by pocGNUmakefile. *)
+   It builds with voc (GNUmakefile) and with poc (pocGNUmakefile). *)
 
 IMPORT Files, In, Out;
 
@@ -171,6 +175,14 @@ TYPE
   (* The result of SplitArray: one entry per piece, in order. *)
   Pieces* = POINTER TO ARRAY OF Rope;
 
+  (* For Sort: whether a must come before b.  Sort is stable, so it must
+     be a strict order: FALSE when a and b are equivalent. *)
+  Less* = PROCEDURE (a, b: Rope): BOOLEAN;
+
+  (* For Wrap: how wide r is when written out.  Length counts characters
+     (bytes), Utf8Length counts UTF-8 characters. *)
+  Measure* = PROCEDURE (r: Rope): LONGINT;
+
   (* One node of the result of SplitList: a singly linked list of pieces,
      in order. *)
   Piece* = POINTER TO PieceDesc;
@@ -191,6 +203,18 @@ TYPE
     leafStart: LONGINT  (* absolute index of leaf.chars[0] in r; only meaningful if leaf # NIL *)
   END;
 
+  (* Builds a rope from characters, strings, integers and ropes put one
+     after another, a buffer's worth of characters at a time, rather than
+     with a Cat per piece.  Start one with StartBuilder, put things in it
+     with PutChar, PutString, PutInt and PutRope, and take the rope so
+     far with Built.  A record, not a pointer, so it is declared as a
+     variable and passed VAR; a copy of one is not a separate builder. *)
+  Builder* = RECORD
+    acc: Rope;                     (* what has been flushed from buf *)
+    buf: ARRAY FileChunk OF CHAR;
+    n: LONGINT                     (* buf[0 .. n-1] follows acc *)
+  END;
+
 VAR
   (* minLength[d] is the least total length a rope balanced (per the
      paper's definition: length(r) >= minLength[depth(r)]) at depth d may
@@ -203,6 +227,10 @@ VAR
      package's Whitespace. *)
   Whitespace-: CharSet;
 
+  (* Every character but 80X .. 0BFX, the continuation bytes of UTF-8:
+     the characters Utf8Length counts. *)
+  utf8Leads: CharSet;
+
 PROCEDURE InitMinLength;
   VAR d: INTEGER;
 BEGIN
@@ -210,6 +238,12 @@ BEGIN
   minLength[1] := 2;
   FOR d := 2 TO MaxDepth DO minLength[d] := minLength[d - 1] + minLength[d - 2] END
 END InitMinLength;
+
+PROCEDURE InitUtf8Leads;
+  VAR i: INTEGER;
+BEGIN
+  FOR i := 0 TO 255 DO utf8Leads.has[i] := (i < 80H) OR (i > 0BFH) END
+END InitUtf8Leads;
 
 PROCEDURE MaxInt(a, b: INTEGER): INTEGER;
 BEGIN
@@ -582,13 +616,15 @@ BEGIN
 END SubstrHelper;
 
 (* start is clamped to 0 and start + len to Length(r); NIL if the clamped
-   length is <= 0 or r is NIL. *)
+   length is <= 0 or r is NIL.  The clamp is written len > r.length -
+   start, never start + len > r.length, which wraps negative for a len
+   near MAX(LONGINT) and passed it through to trap (Bug B1). *)
 PROCEDURE Substring*(r: Rope; start, len: LONGINT): Rope;
 BEGIN
   IF r = NIL THEN RETURN NIL END;
   IF start < 0 THEN start := 0 END;
   IF start >= r.length THEN RETURN NIL END;
-  IF start + len > r.length THEN len := r.length - start END;
+  IF len > r.length - start THEN len := r.length - start END;
   IF len <= 0 THEN RETURN NIL END;
   RETURN SubstrHelper(r, start, len)
 END Substring;
@@ -667,7 +703,7 @@ BEGIN
   IF pos < 0 THEN pos := 0 END;
   IF pos > Length(r) THEN pos := Length(r) END;
   IF len < 0 THEN len := 0 END;
-  IF pos + len > Length(r) THEN len := Length(r) - pos END;
+  IF len > Length(r) - pos THEN len := Length(r) - pos END;
   left := Substring(r, 0, pos);
   right := Substring(r, pos + len, Length(r) - pos - len);
   RETURN Cat(left, right)
@@ -1583,15 +1619,17 @@ BEGIN
   RETURN Cat(NewLeaf(s, 0, len), r)
 END PrependString;
 
-(* n in decimal: its digits, with a leading "-" if it is negative, and
-   no blanks or "+".  Any integer type may be passed.  |n| does not
-   exist for MIN(HUGEINT), so a negative n's magnitude is taken as
-   q * 10 + d from m = -(n + 1) = |n| - 1, which always exists: q is m
-   DIV 10 and d is m MOD 10 + 1, carried into q if it reaches 10.  Every
-   DIV and MOD here is of a number >= 0, which matters: voc's floored
-   x DIV y and x MOD y go wrong for x within y - 1 of MIN(HUGEINT). *)
-PROCEDURE FromInt*(n: HUGEINT): Rope;
-  VAR buf: ARRAY 24 OF CHAR; i: LONGINT; q, d: HUGEINT;
+(* Puts n in decimal into the end of buf, which must hold at least 20
+   characters, and sets i to where it starts: buf[i .. LEN(buf) - 1].
+   Its digits, with a leading "-" if it is negative, and no blanks or
+   "+".  |n| does not exist for MIN(HUGEINT), so a negative n's
+   magnitude is taken as q * 10 + d from m = -(n + 1) = |n| - 1, which
+   always exists: q is m DIV 10 and d is m MOD 10 + 1, carried into q if
+   it reaches 10.  Every DIV and MOD here is of a number >= 0, which
+   matters: voc's floored x DIV y and x MOD y go wrong for x within
+   y - 1 of MIN(HUGEINT). *)
+PROCEDURE IntDigits(n: HUGEINT; VAR buf: ARRAY OF CHAR; VAR i: LONGINT);
+  VAR q, d: HUGEINT;
 BEGIN
   IF n < 0 THEN
     q := -(n + 1);
@@ -1610,7 +1648,14 @@ BEGIN
     d := q MOD 10;
     q := q DIV 10
   END;
-  IF n < 0 THEN DEC(i); buf[i] := "-" END;
+  IF n < 0 THEN DEC(i); buf[i] := "-" END
+END IntDigits;
+
+(* n in decimal (see IntDigits).  Any integer type may be passed. *)
+PROCEDURE FromInt*(n: HUGEINT): Rope;
+  VAR buf: ARRAY 24 OF CHAR; i: LONGINT;
+BEGIN
+  IntDigits(n, buf, i);
   RETURN NewLeaf(buf, i, LEN(buf) - i)
 END FromInt;
 
@@ -1629,6 +1674,132 @@ BEGIN
   c[len] := 0X;
   RETURN c
 END ToChars;
+
+(* Reads an integer from r at from: an optional "+" or "-", then one or
+   more decimal digits, as many as there are.  Returns the integer, with
+   next the position just after its last digit.  Returns 0, with next =
+   from, if there is no digit there (after the sign, if any), if the
+   number does not fit in a HUGEINT, or if from is not a position in r;
+   a number read always has a digit, so next = from means failure.
+   Nothing is skipped: a blank before the sign or the digits is not a
+   digit.  Leaf by leaf, not a Fetch per character.  Accumulates
+   negatively, so MIN(HUGEINT) reads, and checks each step against a
+   constant rather than a DIV of a negative number, which voc gets wrong
+   near MIN(HUGEINT).
+
+   The integer is the result, not a VAR parameter, because voc's symbol
+   files record an exported VAR HUGEINT parameter as SYSTEM.INT64, and
+   then another module cannot pass it a HUGEINT variable (vishap-bugs
+   issue 24, still in voc 5.4.3). *)
+PROCEDURE ParseInt*(r: Rope; from: LONGINT; VAR next: LONGINT): HUGEINT;
+  VAR w: LeafWalk; leaf: Leaf; off, pos: LONGINT; x, d, limit: HUGEINT;
+    ch: CHAR; neg, atEnd, ok: BOOLEAN; digits: LONGINT;
+
+  PROCEDURE Advance;
+  BEGIN
+    INC(pos); INC(off);
+    IF off = leaf.length THEN
+      IF w.top = 0 THEN atEnd := TRUE ELSE leaf := NextLeaf(w); off := 0 END
+    END;
+    IF ~atEnd THEN ch := leaf.chars[off] END
+  END Advance;
+
+BEGIN
+  next := from;
+  IF (from < 0) OR (from >= Length(r)) THEN RETURN 0 END;
+  limit := MAX(HUGEINT) DIV 10;
+  StartWalkAt(w, r, from, TRUE, leaf, off);
+  pos := from; atEnd := FALSE; ch := leaf.chars[off];
+  neg := ch = "-";
+  IF (ch = "-") OR (ch = "+") THEN Advance END;
+  x := 0; digits := 0; ok := TRUE;
+  WHILE ok & ~atEnd & (ch >= "0") & (ch <= "9") DO
+    d := ORD(ch) - ORD("0");
+    IF (x < -limit) OR (x = -limit) & (d > 8) THEN ok := FALSE
+    ELSE x := x * 10 - d; INC(digits); Advance
+    END
+  END;
+  IF ok & ~neg & (x = MIN(HUGEINT)) THEN ok := FALSE END;
+  IF ~ok OR (digits = 0) THEN RETURN 0 END;
+  next := pos;
+  IF neg THEN RETURN x END;
+  RETURN -x
+END ParseInt;
+
+(* --- Join, ReplaceAll and Lines --- *)
+
+(* p[lo .. hi - 1] with sep between each two, hi > lo.  Halves the
+   range each time, so the result is balanced however many pieces there
+   are, where adding them one at a time grows a left-deep tree that Cat
+   must rebalance again and again. *)
+PROCEDURE JoinRange(p: Pieces; lo, hi: LONGINT; sep: Rope): Rope;
+  VAR mid: LONGINT;
+BEGIN
+  IF hi - lo = 1 THEN RETURN p[lo] END;
+  mid := lo + (hi - lo) DIV 2;
+  RETURN Cat(Cat(JoinRange(p, lo, mid, sep), sep), JoinRange(p, mid, hi, sep))
+END JoinRange;
+
+(* The n pieces of p from p[from] on, with sep between each two: the
+   inverse of SplitArray, so JoinRope(SplitArray(r, s), 0, n, sep) is r
+   with each s replaced by sep.  from and n clamp as Substring's start
+   and len do: from to 0, and from + n to LEN(p^).  NIL if p is NIL or no
+   pieces are left.  sep is shared, not copied, between the pieces;
+   ropes are immutable, so that is safe. *)
+PROCEDURE JoinRope*(p: Pieces; from, n: LONGINT; sep: Rope): Rope;
+BEGIN
+  IF p = NIL THEN RETURN NIL END;
+  IF from < 0 THEN from := 0 END;
+  IF n > LEN(p^) - from THEN n := LEN(p^) - from END;
+  IF n <= 0 THEN RETURN NIL END;
+  RETURN JoinRange(p, from, from + n, sep)
+END JoinRope;
+
+(* JoinRope with the string sep, up to its 0X. *)
+PROCEDURE Join*(p: Pieces; from, n: LONGINT; sep: ARRAY OF CHAR): Rope;
+BEGIN
+  RETURN JoinRope(p, from, n, FromString(sep))
+END Join;
+
+(* r, then sep, then s; or just s if r is empty.  For building a list
+   one item at a time, as "a, b, c": r := CatSep(r, ", ", item).  sep
+   goes in whenever r is not empty, even when s is. *)
+PROCEDURE CatSep*(r: Rope; sep: ARRAY OF CHAR; s: Rope): Rope;
+BEGIN
+  IF r = NIL THEN RETURN s END;
+  RETURN Cat(AppendString(r, sep), s)
+END CatSep;
+
+(* r with every occurrence of pattern replaced by by, found left to
+   right and not overlapping, as Count and SplitArray find them.  r
+   itself if pattern is empty or does not occur.  Linear, by Find, and
+   built balanced by JoinRope. *)
+PROCEDURE ReplaceAll*(r: Rope; pattern: ARRAY OF CHAR; by: Rope): Rope;
+  VAR p: Pieces;
+BEGIN
+  IF (StrLen(pattern) = 0) OR (Find(r, pattern, 0) < 0) THEN RETURN r END;
+  p := SplitArray(r, pattern);
+  RETURN JoinRope(p, 0, LEN(p^), by)
+END ReplaceAll;
+
+(* r's lines: the pieces between line feeds, without them.  A line feed
+   at the end of r ends the last line, rather than starting an empty
+   one, so "a" and "a\n" both have one line, "a"; "\n" has one, the
+   empty line.  The empty rope has none, and gives NIL: voc allows no
+   array of LEN 0.  A carriage return before a line feed stays at the end
+   of its line, as ReadLine keeps it. *)
+PROCEDURE Lines*(r: Rope): Pieces;
+  VAR lf: ARRAY 2 OF CHAR; p, q: Pieces; i, n: LONGINT;
+BEGIN
+  IF r = NIL THEN RETURN NIL END;
+  lf[0] := 0AX; lf[1] := 0X;
+  p := SplitArray(r, lf);
+  n := LEN(p^);
+  IF Fetch(r, r.length - 1) # 0AX THEN RETURN p END;
+  NEW(q, n - 1);
+  FOR i := 0 TO n - 2 DO q[i] := p[i] END;
+  RETURN q
+END Lines;
 
 (* n concatenated copies of r, built with O(log n) concatenations by
    binary doubling.  NIL if r is NIL or n <= 0. *)
@@ -1676,6 +1847,24 @@ BEGIN
   IF count <= Length(r) THEN RETURN Substring(r, Length(r) - count, count) END;
   RETURN Cat(Make(count - Length(r), pad), r)
 END Tail;
+
+(* r with pad added before it to make it width characters long; r
+   itself if it is that long already, or longer.  Unlike Tail, it never
+   cuts r short, so it can right-align or zero-pad a number. *)
+PROCEDURE PadLeft*(r: Rope; width: LONGINT; pad: CHAR): Rope;
+BEGIN
+  IF Length(r) >= width THEN RETURN r END;
+  RETURN Cat(Make(width - Length(r), pad), r)
+END PadLeft;
+
+(* r with pad added after it to make it width characters long; r itself
+   if it is that long already, or longer.  Unlike Head, it never cuts r
+   short. *)
+PROCEDURE PadRight*(r: Rope; width: LONGINT; pad: CHAR): Rope;
+BEGIN
+  IF Length(r) >= width THEN RETURN r END;
+  RETURN Cat(r, Make(width - Length(r), pad))
+END PadRight;
 
 (* --- Map --- *)
 
@@ -1945,6 +2134,229 @@ BEGIN
   RETURN acc
 END Escape;
 
+(* --- Builder --- *)
+
+(* Makes b empty, ready to have things put in it.  A Builder must be
+   started before its first use; starting it again empties it. *)
+PROCEDURE StartBuilder*(VAR b: Builder);
+BEGIN
+  b.acc := NIL;
+  b.n := 0
+END StartBuilder;
+
+(* Adds ch to the end of b. *)
+PROCEDURE PutChar*(VAR b: Builder; ch: CHAR);
+BEGIN
+  IF b.n = LEN(b.buf) THEN FlushChunk(b.acc, b.buf, b.n) END;
+  b.buf[b.n] := ch;
+  INC(b.n)
+END PutChar;
+
+(* Adds s[start .. start + len - 1] to the end of b, flushing its buffer
+   as it fills. *)
+PROCEDURE PutChars(VAR b: Builder; VAR s: ARRAY OF CHAR; start, len: LONGINT);
+  VAR i, k: LONGINT;
+BEGIN
+  WHILE len > 0 DO
+    IF b.n = LEN(b.buf) THEN FlushChunk(b.acc, b.buf, b.n) END;
+    k := LEN(b.buf) - b.n;
+    IF k > len THEN k := len END;
+    FOR i := 0 TO k - 1 DO b.buf[b.n + i] := s[start + i] END;
+    INC(b.n, k); INC(start, k); DEC(len, k)
+  END
+END PutChars;
+
+(* Adds the characters of s, up to its 0X, to the end of b. *)
+PROCEDURE PutString*(VAR b: Builder; s: ARRAY OF CHAR);
+BEGIN
+  PutChars(b, s, 0, StrLen(s))
+END PutString;
+
+(* Adds n in decimal, as FromInt writes it, to the end of b. *)
+PROCEDURE PutInt*(VAR b: Builder; n: HUGEINT);
+  VAR d: ARRAY 24 OF CHAR; i: LONGINT;
+BEGIN
+  IntDigits(n, d, i);
+  PutChars(b, d, i, LEN(d) - i)
+END PutInt;
+
+(* Adds r to the end of b.  A short r is copied into b's buffer; a long
+   one, more than a quarter of the buffer, is shared, not copied: the
+   buffer is flushed and r is concatenated after it. *)
+PROCEDURE PutRope*(VAR b: Builder; r: Rope);
+  VAR len: LONGINT;
+BEGIN
+  len := Length(r);
+  IF len = 0 THEN RETURN END;
+  IF len > LEN(b.buf) DIV 4 THEN
+    FlushChunk(b.acc, b.buf, b.n);
+    b.acc := Cat(b.acc, r)
+  ELSE
+    IF len > LEN(b.buf) - b.n THEN FlushChunk(b.acc, b.buf, b.n) END;
+    Blit(r, 0, b.buf, b.n, len);
+    INC(b.n, len)
+  END
+END PutRope;
+
+(* Everything put in b since it was started, as a rope; NIL if nothing
+   was.  b is not emptied: more may be put in it, and a later Built
+   gives this rope with the rest after it. *)
+PROCEDURE Built*(VAR b: Builder): Rope;
+BEGIN
+  FlushChunk(b.acc, b.buf, b.n);
+  RETURN b.acc
+END Built;
+
+(* --- Text --- *)
+
+(* How many UTF-8 characters r holds: its bytes that are not
+   continuation bytes (80X .. 0BFX).  For text that is not UTF-8, a
+   count of no use.  A Measure, for Wrap. *)
+PROCEDURE Utf8Length*(r: Rope): LONGINT;
+BEGIN
+  RETURN CountSet(r, utf8Leads)
+END Utf8Length;
+
+(* The length of the longest run of ch in r; 0 if ch does not occur.
+   Markdown, for one, needs it to choose a code fence longer than any
+   run of backticks in the code. *)
+PROCEDURE LongestRun*(r: Rope; ch: CHAR): LONGINT;
+  VAR w: LeafWalk; leaf: Leaf; i, run, max: LONGINT;
+BEGIN
+  run := 0; max := 0;
+  IF r # NIL THEN
+    StartWalk(w, r);
+    REPEAT
+      leaf := NextLeaf(w);
+      FOR i := 0 TO leaf.length - 1 DO
+        IF leaf.chars[i] = ch THEN
+          INC(run);
+          IF run > max THEN max := run END
+        ELSE
+          run := 0
+        END
+      END
+    UNTIL w.top = 0
+  END;
+  RETURN max
+END LongestRun;
+
+(* r on one line: each run of whitespace (Whitespace: space, tab, line
+   feed, form feed, carriage return) replaced by one space, and none at
+   either end.  NIL if r is all whitespace. *)
+PROCEDURE CollapseBlanks*(r: Rope): Rope;
+  VAR b: Builder; w: LeafWalk; leaf: Leaf; i: LONGINT; ch: CHAR; any, blank: BOOLEAN;
+BEGIN
+  IF r = NIL THEN RETURN NIL END;
+  StartBuilder(b);
+  any := FALSE; blank := FALSE;
+  StartWalk(w, r);
+  REPEAT
+    leaf := NextLeaf(w);
+    FOR i := 0 TO leaf.length - 1 DO
+      ch := leaf.chars[i];
+      IF Whitespace.has[ORD(ch)] THEN
+        blank := any
+      ELSE
+        IF blank THEN PutChar(b, " "); blank := FALSE END;
+        PutChar(b, ch);
+        any := TRUE
+      END
+    END
+  UNTIL w.top = 0;
+  RETURN Built(b)
+END CollapseBlanks;
+
+(* left, then r, then right: "(" and ")", or "**" and "**". *)
+PROCEDURE Enclose*(r: Rope; left, right: ARRAY OF CHAR): Rope;
+BEGIN
+  RETURN PrependString(left, AppendString(r, right))
+END Enclose;
+
+(* r's words, the runs of characters that are not Whitespace, filled
+   into lines greedily: each line takes as many words as fit in width,
+   one space between each two, as measure measures them (Length if
+   measure is NIL; Utf8Length for UTF-8 text).  A word wider than width
+   gets a line to itself.  Whitespace in r goes, line breaks included.
+   There is always at least one line: an r with no words gives one
+   empty line (NIL), so a table cell, say, still gets its row. *)
+PROCEDURE Wrap*(r: Rope; width: LONGINT; measure: Measure): Pieces;
+  VAR lines, bigger, result: Pieces; count, i, from, start, len, curW, wordW: LONGINT;
+    cur, word: Rope;
+
+  PROCEDURE Add(line: Rope);
+  BEGIN
+    IF count = LEN(lines^) THEN
+      NEW(bigger, 2 * count);
+      FOR i := 0 TO count - 1 DO bigger[i] := lines[i] END;
+      lines := bigger
+    END;
+    lines[count] := line;
+    INC(count)
+  END Add;
+
+BEGIN
+  IF measure = NIL THEN measure := Length END;
+  NEW(lines, 8); count := 0;
+  cur := NIL; curW := 0; from := 0;
+  LOOP
+    FindToken(r, Whitespace, FALSE, from, start, len);
+    IF len = 0 THEN EXIT END;
+    word := Substring(r, start, len);
+    wordW := measure(word);
+    IF cur = NIL THEN
+      cur := word; curW := wordW
+    ELSIF wordW <= width - curW - 1 THEN
+      cur := Cat(AppendChar(cur, " "), word);
+      INC(curW, 1 + wordW)
+    ELSE
+      Add(cur);
+      cur := word; curW := wordW
+    END;
+    from := start + len
+  END;
+  Add(cur);
+  NEW(result, count);
+  FOR i := 0 TO count - 1 DO result[i] := lines[i] END;
+  RETURN result
+END Wrap;
+
+(* Sorts p[lo .. hi - 1] by less, through tmp, which is as long as p. *)
+PROCEDURE MergeSort(p, tmp: Pieces; lo, hi: LONGINT; less: Less);
+  VAR mid, i, j, k: LONGINT;
+BEGIN
+  IF hi - lo < 2 THEN RETURN END;
+  mid := lo + (hi - lo) DIV 2;
+  MergeSort(p, tmp, lo, mid, less);
+  MergeSort(p, tmp, mid, hi, less);
+  i := lo; j := mid; k := lo;
+  WHILE (i < mid) & (j < hi) DO
+    IF less(p[j], p[i]) THEN tmp[k] := p[j]; INC(j)
+    ELSE tmp[k] := p[i]; INC(i)
+    END;
+    INC(k)
+  END;
+  WHILE i < mid DO tmp[k] := p[i]; INC(i); INC(k) END;
+  WHILE j < hi DO tmp[k] := p[j]; INC(j); INC(k) END;
+  FOR k := lo TO hi - 1 DO p[k] := tmp[k] END
+END MergeSort;
+
+(* Sorts the n pieces of p from p[from] on into the order less gives,
+   in place.  Stable: pieces less does not order keep their order.  A
+   merge sort, O(n log n) calls of less.  from and n clamp as JoinRope's
+   do; nothing happens if p is NIL.  For a sort by a key, such as a
+   case-folded one, give less the keys' order. *)
+PROCEDURE Sort*(p: Pieces; from, n: LONGINT; less: Less);
+  VAR tmp: Pieces;
+BEGIN
+  IF p = NIL THEN RETURN END;
+  IF from < 0 THEN from := 0 END;
+  IF n > LEN(p^) - from THEN n := LEN(p^) - from END;
+  IF n < 2 THEN RETURN END;
+  NEW(tmp, LEN(p^));
+  MergeSort(p, tmp, from, from + n, less)
+END Sort;
+
 (* --- Input and output --- *)
 
 PROCEDURE WriteHelper(r: Rope);
@@ -2087,5 +2499,6 @@ BEGIN
   Whitespace.has[9] := TRUE;  (* tab *)
   Whitespace.has[0AH] := TRUE;  (* line feed *)
   Whitespace.has[0CH] := TRUE;  (* form feed *)
-  Whitespace.has[0DH] := TRUE  (* carriage return *)
+  Whitespace.has[0DH] := TRUE;  (* carriage return *)
+  InitUtf8Leads
 END Ropes.

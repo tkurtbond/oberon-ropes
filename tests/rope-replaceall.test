@@ -1,0 +1,9 @@
+# Ropes.ReplaceAll replaces every occurrence of PATTERN.
+program RopeTool
+arg replaceall
+arg the cat the hat
+arg the
+arg a
+status 0
+output
+a cat a hat

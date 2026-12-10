@@ -1,0 +1,10 @@
+# Bug B1: Substring with a LEN near MAX(LONGINT) clamps; start + len
+# used to wrap negative and trap.
+program RopeTool
+arg sub
+arg abcdef
+arg 2
+arg 2147483647
+status 0
+output
+cdef

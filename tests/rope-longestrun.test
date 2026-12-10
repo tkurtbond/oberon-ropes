@@ -1,0 +1,8 @@
+# Ropes.LongestRun: the longest run of backquotes is 3.
+program RopeTool
+arg longestrun
+arg a`b```c`
+arg `
+status 0
+output
+3

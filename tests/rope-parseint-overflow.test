@@ -1,0 +1,8 @@
+# Ropes.ParseInt fails on MAX(HUGEINT) + 1: 0, and next = FROM.
+program RopeTool
+arg parseint
+arg 9223372036854775808
+arg 0
+status 0
+output
+0 0

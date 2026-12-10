@@ -1,0 +1,7 @@
+# Ropes.CollapseBlanks trims and turns each run of blanks into one space.
+program RopeTool
+arg collapse
+arg   a 	 b 		 c  
+status 0
+output
+a b c

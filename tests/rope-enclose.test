@@ -1,0 +1,9 @@
+# Ropes.Enclose puts L before and R after.
+program RopeTool
+arg enclose
+arg code
+arg `
+arg `
+status 0
+output
+`code`

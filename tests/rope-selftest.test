@@ -12,7 +12,10 @@
 # FromChars/FromSubchars, which take a buffer by reference -- and
 # TrimSet/TrimLeftSet/TrimRightSet with the Whitespace set -- and
 # AppendString/PrependString, FromInt, MatchAt/HasPrefix/HasSuffix
-# and ToChars.
+# and ToChars -- and ParseInt, Join/JoinRope, CatSep, ReplaceAll,
+# Lines, PadLeft/PadRight, the Builder, Utf8Length, LongestRun,
+# CollapseBlanks, Enclose, Wrap and Sort, and huge-length clamping
+# in Substring and Remove.
 program RopeTest
 status 0
 output
@@ -296,5 +299,44 @@ ok - Hash: the same whatever the leaves
 ok - Hash: distinguishes case
 ok - HashNoCase: the same for any case
 ok - Hash of NIL is 0
+ok - Substring: a len of MAX(LONGINT) clamps to the end (Bug B1)
+ok - Remove: a len of MAX(LONGINT) removes to the end
+ok - Replace: a len of MAX(LONGINT) replaces to the end
+ok - ParseInt: from every position of digits, signs and letters, four tree shapes, agrees with a naive parser
+ok - ParseInt: FromInt's output, -20000 to 20000 and each power of 10 to 10^18 and its neighbours, parses back
+ok - ParseInt: MAX(HUGEINT) and MIN(HUGEINT), signed and with leading zeros
+ok - ParseInt: one past either end of HUGEINT fails, value 0, next from
+ok - ParseInt: no digits, or from out of range, fails, value 0, next from
+ok - ParseInt: stops at the first non-digit; next is where it stopped
+ok - Join, JoinRope: 1 to 7 pieces, some empty, every from and n from -2 to past the end, agree with a naive join
+ok - Join: NIL when no pieces are left, or p is NIL
+ok - Join: 1000 one-character pieces make a balanced rope
+ok - Join: the inverse of SplitArray
+ok - CatSep: no separator before the first item; one before every later one, even an empty one
+ok - CatSep: NIL and NIL is NIL
+ok - Enclose
+ok - ReplaceAll: nine patterns, three replacements, four tree shapes, agree with a naive replace
+ok - ReplaceAll: r itself when pattern is empty or absent
+ok - ReplaceAll: matches do not overlap
+ok - Lines: lengths 1 to 100, with blank lines, carriage returns and either ending, four tree shapes, agree with a naive split
+ok - Lines of NIL is NIL
+ok - Lines: a has one line, a; a line feed alone is one empty line
+ok - PadLeft, PadRight: lengths 0 to 30, widths -2 to 40, agree with a naive pad
+ok - PadLeft, PadRight: r itself when it is already as wide
+ok - Builder: Built of a new one is NIL
+ok - Builder: 2000 puts of characters, strings, numbers and short and long ropes agree with a naive copy, and Built in the middle keeps the rest
+ok - Builder: Built twice gives the same text
+ok - Builder: StartBuilder empties it
+ok - Builder: PutInt of MIN(HUGEINT) and 0
+ok - Utf8Length: every byte, four tree shapes, agrees with a naive count; h\C3\A9llo is 5
+ok - LongestRun: runs of 1 to 40 across leaves, every prefix, four tree shapes, agree with a naive count
+ok - CollapseBlanks: every prefix of words and whitespace, four tree shapes, agrees with a naive collapse
+ok - CollapseBlanks: all whitespace gives NIL
+ok - Wrap: prefixes of words and whitespace, widths 0 to 30, four tree shapes, agree with a naive greedy fill
+ok - Wrap: no words give one empty line
+ok - Wrap: a measure of Utf8Length counts characters, not bytes
+ok - Sort: 1 to 40 pieces, every from and n, sorted by key, stable, and nothing outside the range moved
+ok - Sort: words by Compare
+ok - Sort: NIL does nothing
 
-280/280 tests passed.
+319/319 tests passed.

@@ -1,0 +1,11 @@
+# Ropes.Lines splits at LF only: CR, other control characters and 0X
+# stay in the line, and a last line without a line feed is kept.
+program RopeTool
+arg splitlines
+arg tests/data/exact.bin
+status 0
+output
+3
+one\r
+two\012three\000four
+no final newline

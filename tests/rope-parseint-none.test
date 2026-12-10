@@ -1,0 +1,8 @@
+# Ropes.ParseInt fails when FROM is past the end: 0, and next = FROM.
+program RopeTool
+arg parseint
+arg 12
+arg 5
+status 0
+output
+0 5

@@ -1,0 +1,9 @@
+# Ropes.PadLeft leaves a rope already wider than WIDTH alone.
+program RopeTool
+arg padleft
+arg abcdef
+arg 3
+arg x
+status 0
+output
+abcdef

@@ -1,0 +1,12 @@
+# Ropes.Wrap fills lines greedily to WIDTH, measured by Length.
+program RopeTool
+arg wrap
+arg the quick brown fox jumps over the lazy dog
+arg 10
+status 0
+output
+|the quick|
+|brown fox|
+|jumps over|
+|the lazy|
+|dog|

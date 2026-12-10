@@ -1,0 +1,12 @@
+# Ropes.Lines: a final line feed doesn't add an empty line, but an empty
+# line inside is kept.
+program RopeTool
+arg splitlines
+arg tests/data/splitlines.txt
+status 0
+output
+4
+alpha
+beta
+
+gamma

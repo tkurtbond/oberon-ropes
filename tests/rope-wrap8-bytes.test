@@ -1,0 +1,9 @@
+# The same text wrapped by Length: six bytes don't fit in 4.
+program RopeTool
+arg wrap
+arg éé é
+arg 4
+status 0
+output
+|éé|
+|é|

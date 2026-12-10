@@ -1,0 +1,7 @@
+# Ropes.Utf8Length counts the two-byte e-acute as one character.
+program RopeTool
+arg utf8len
+arg héllo
+status 0
+output
+5

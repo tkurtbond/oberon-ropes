@@ -1,0 +1,11 @@
+# Ropes.Join: pieces 1 and 2 of a comma-split list, joined with ' + '.
+program RopeTool
+arg join
+arg a,b,c,d
+arg ,
+arg 1
+arg 2
+arg  + 
+status 0
+output
+b + c

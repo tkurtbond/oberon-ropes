@@ -1,0 +1,9 @@
+# Ropes.CatSep leaves out SEP when either rope is empty.
+program RopeTool
+arg catsep
+arg
+arg , 
+arg b
+status 0
+output
+b

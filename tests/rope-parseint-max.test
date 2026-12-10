@@ -1,0 +1,8 @@
+# Ropes.ParseInt takes a leading + and MAX(HUGEINT).
+program RopeTool
+arg parseint
+arg x+9223372036854775807
+arg 1
+status 0
+output
+9223372036854775807 21

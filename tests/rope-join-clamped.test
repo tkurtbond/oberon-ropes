@@ -1,0 +1,11 @@
+# Ropes.Join clamps N to the pieces there are.
+program RopeTool
+arg join
+arg a,b,c
+arg ,
+arg 0
+arg 9
+arg ;
+status 0
+output
+a;b;c

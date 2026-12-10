@@ -1,0 +1,9 @@
+# Ropes.PadRight pads on the right to WIDTH.
+program RopeTool
+arg padright
+arg ab
+arg 5
+arg .
+status 0
+output
+ab...

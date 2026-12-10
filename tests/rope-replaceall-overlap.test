@@ -1,0 +1,9 @@
+# Ropes.ReplaceAll: occurrences don't overlap, so aaaa holds two aa's.
+program RopeTool
+arg replaceall
+arg aaaa
+arg aa
+arg b
+status 0
+output
+bb

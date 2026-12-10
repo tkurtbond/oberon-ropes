@@ -201,6 +201,32 @@ Then also fix `PicParser.Mod:1376`, which copies a name into a fixed
 
 #### Phase E1.3: Further additions
 
+Done, with every candidate in E1.3a–f. Where the result differs from
+what is planned below:
+
+- `ParseInt` is `ParseInt*(r: Rope; from: LONGINT; VAR next: LONGINT):
+  HUGEINT`. It returns 0 and leaves `next = from` on failure: no
+  digits, overflow, or `from` out of range. voc still has vishap-bugs
+  issue 24 in 5.4.3: an exported `VAR` parameter of type `HUGEINT`
+  is `SYSTEM.INT64` to an importer, which can't pass a `HUGEINT`
+  variable to it. So the value is the result.
+- `JoinRope` takes a `Rope` separator. `Join` and `JoinRope` both
+  clamp `from` and `n`, and join in balanced halves.
+- `Lines` returns NIL for the empty rope, and splits at LF only.
+- `Wrap*(r: Rope; width: LONGINT; measure: Measure): Pieces` takes a
+  `Measure` (`PROCEDURE (r: Rope): LONGINT`; NIL means `Length`), so
+  `Besm2Layout` can pass `Utf8Length`. It always returns at least one
+  line.
+- The `Builder` holds a 4096-character buffer. `PutRope` shares a
+  rope longer than a quarter of that and copies a shorter one.
+  `Built` doesn't empty the builder.
+- `Sort` is a stable merge sort, and clamps `from` and `n`.
+
+`RopeTool` has `join`, `catsep`, `replaceall`, `padleft`, `padright`,
+`build`, `parseint`, `splitlines`, `utf8len`, `longestrun`, `collapse`,
+`enclose`, `wrap`, `wrap8` (`Wrap` measured by `Utf8Length`) and
+`sort`. Bug B1 was found and fixed during this phase.
+
 ##### E1.3a. `Join*(p: Pieces; from, n: LONGINT; sep: ARRAY OF CHAR): Rope`
 
 The inverse of `SplitArray`. Consider `JoinRope*` with a `Rope`
@@ -348,4 +374,11 @@ change to Ropes:
 
 ## Bug Fixes
 
-None yet.
+### Bug B1: `Substring` and `Remove` trapped on a huge length
+
+Fixed in Phase E1.3. Both clamped with `start + len > Length`, which
+wraps negative when `len` is near `MAX(LONGINT)`. The check then
+passes, and the walk traps: `RopeTool sub abcdef 2 2147483647` exited
+with status 254. Both now clamp with `len > Length - start`, as
+AGENTS.md says to. `RopeTest`'s `CheckHugeLen` and the
+`rope-sub-huge-len` fixture cover it.
