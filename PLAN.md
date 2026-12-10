@@ -403,7 +403,9 @@ Progress. Each repo's own PLAN.md records the details:
     `SYSTEM.INT32` (pounicode's design §9). So `RopesUtf8` is poc-only
     too. Only `pocGNUmakefile` builds it, as a second library,
     `ropesutf8`, so the `ropes` library and the voc build don't depend
-    on pounicode.
+    on pounicode. Kept separate (the user, 2026-12-10, after asking
+    whether it belonged in `libropes`): a program that uses Ropes
+    but not UTF-8 shouldn't have to link pounicode.
   - Its operations are `Lower`, `Upper` and `Fold` (rope to rope),
     and `CompareFold` and `EqualFold`. They use simple mapping, one
     code point to one, through pounicode's `Unicode.ToLower`,
