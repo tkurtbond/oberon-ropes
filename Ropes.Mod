@@ -55,7 +55,9 @@ MODULE Ropes;
    (StartBuilder, PutChar, PutString, PutInt, PutRope, Built),
    Utf8Length, LongestRun, CollapseBlanks, Enclose, Wrap with its
    Measure type, and Sort with its Less type; then WrapSet,
-   PadLeftMeasured and PadRightMeasured, which measure as Wrap does.
+   PadLeftMeasured and PadRightMeasured, which measure as Wrap does;
+   then HasPrefixRope, HasSuffixRope and MatchAtRope, for a prefix that
+   is already a rope.
 
    FromChars and FromSubchars are FromString and FromSubstring for a big
    buffer: they take it by reference, where a value open array is copied
@@ -976,6 +978,30 @@ BEGIN
   sLen := StrLen(s);
   RETURN MatchCore(r, Length(r) - sLen, s, sLen)
 END HasSuffix;
+
+(* MatchAt with a rope p: whether p occurs in r at pos.  FALSE if
+   pos < 0 or p runs past r's end; TRUE for an empty p and
+   0 <= pos <= Length(r).  Equal of the Substring there, so it walks
+   leaves and stops at the first mismatch. *)
+PROCEDURE MatchAtRope*(r: Rope; pos: LONGINT; p: Rope): BOOLEAN;
+  VAR n: LONGINT;
+BEGIN
+  n := Length(p);
+  IF (pos < 0) OR (n > Length(r) - pos) THEN RETURN FALSE END;
+  RETURN Equal(Substring(r, pos, n), p)
+END MatchAtRope;
+
+(* HasPrefix with a rope p: MatchAtRope(r, 0, p). *)
+PROCEDURE HasPrefixRope*(r, p: Rope): BOOLEAN;
+BEGIN
+  RETURN MatchAtRope(r, 0, p)
+END HasPrefixRope;
+
+(* HasSuffix with a rope p: MatchAtRope(r, Length(r) - Length(p), p). *)
+PROCEDURE HasSuffixRope*(r, p: Rope): BOOLEAN;
+BEGIN
+  RETURN MatchAtRope(r, Length(r) - Length(p), p)
+END HasSuffixRope;
 
 PROCEDURE HashFolded(r: Rope; fold: BOOLEAN): HUGEINT;
   VAR w: LeafWalk; leaf: Leaf; h: HUGEINT; i: LONGINT; c: CHAR;

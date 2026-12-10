@@ -364,8 +364,9 @@ Progress. Each repo's own PLAN.md records the details:
 - **podoc** (done, 2026-12-10, podoc `8bf9d0b` on `devel`). Kept:
   `PdRst.Trim` and `TrimR` and `PdEq.OneLine`, whose blanks aren't
   `Whitespace`, and the UTF-8 `LowerRope` helpers.
-- **obesm2_fmt2, pobesm2_fmt2, besm2_cg_po** (done, 2026-12-10, not
-  yet committed). `Besm2Text` keeps its API as thin wrappers. Kept:
+- **obesm2_fmt2, pobesm2_fmt2, besm2_cg_po** (done, 2026-12-10:
+  obesm2_fmt2 `2742330`, pobesm2_fmt2 `3dd8acd`, besm2_cg_po
+  `a6c00c9`, all on `main`). `Besm2Text` keeps its API as thin wrappers. Kept:
   the Latin-1 `FoldCI`, and `Besm2Upgrade.Number` and `Prefix`, which
   work on an `ARRAY OF CHAR`. `Besm2Layout.Pad` measures display
   width and `WordWrap` doesn't break at form feed as `Wrap` does, so
@@ -379,7 +380,13 @@ Progress. Each repo's own PLAN.md records the details:
   `Substring` returns the whole of any rope as the rope itself, since
   nodes are immutable, and RopeTest checks it for `Substring`, `Trim`,
   `TrimLeft` and `TrimRight`.
-- **ova_fmt_po, ova_cg_po**: to do.
+- **ova_fmt_po, ova_cg_po** (done, 2026-12-10, not yet committed).
+  Each repo's `PLAN.md` lists what changed. Kept: the Latin-1 case
+  folding, `SortByName` (two keys), the JSON and HTML escapes (already
+  linear) and `TestSpawn.Field` (no sign). `OvaFmt.ReportYaml` tested
+  for a prefix that is already a rope, so Ropes gained
+  `HasPrefixRope`, `HasSuffixRope` and `MatchAtRope` (RopeTool's
+  `hasprefixrope`, `hassuffixrope` and `matchatrope`).
 
 #### E1: Not for Ropes: companion modules or the apps themselves
 

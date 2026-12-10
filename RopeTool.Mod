@@ -28,6 +28,7 @@ VAR
   nonBlankParser, rNonBlankParser, findTokenParser, translateParser, cmpNoCaseParser,
   hashParser, hashNoCaseParser, findNoCaseParser, countNoCaseParser,
   appendParser, prependParser, fromIntParser, hasPrefixParser, hasSuffixParser, matchAtParser,
+  hasPrefixRopeParser, hasSuffixRopeParser, matchAtRopeParser,
   toCharsParser, joinParser, catSepParser, replaceAllParser, padLeftParser, padRightParser,
   buildParser, parseIntParser, splitLinesParser, utf8LenParser, longestRunParser, collapseParser,
   encloseParser, wrapParser, wrap8Parser, sortParser,
@@ -834,7 +835,8 @@ BEGIN
 END CountNoCaseArgHandler;
 
 (* --- append S T / prepend S R / hasprefix S P / hassuffix S P /
-       matchat S POS P --- *)
+       matchat S POS P / hasprefixrope S P / hassuffixrope S P /
+       matchatrope S POS P --- *)
 
 PROCEDURE WriteBool(b: BOOLEAN);
 BEGIN
@@ -845,18 +847,22 @@ END WriteBool;
 (* Takes the first argument as a rope (or, for prepend, keeps it as
    the string), then, for matchat only, a position, then the last
    argument, and does what kind says: "a" append, "p" prepend, "<"
-   hasprefix, ">" hassuffix, "@" matchat. *)
+   hasprefix, ">" hassuffix, "@" matchat; "(" hasprefixrope, ")"
+   hassuffixrope and "!" matchatrope, which make P a rope too. *)
 PROCEDURE StringArg(kind: CHAR; VAR arg: ARRAY OF CHAR);
 BEGIN
   IF stringCount = 0 THEN
     stringS := Ropes.FromString(arg)
-  ELSIF (stringCount = 1) & (kind = "@") THEN
+  ELSIF (stringCount = 1) & ((kind = "@") OR (kind = "!")) THEN
     stringPos := ParseInt(arg)
-  ELSIF (stringCount = 1) OR (stringCount = 2) & (kind = "@") THEN
+  ELSIF (stringCount = 1) OR (stringCount = 2) & ((kind = "@") OR (kind = "!")) THEN
     IF kind = "a" THEN Ropes.Write(Ropes.AppendString(stringS, arg)); Out.Ln
     ELSIF kind = "p" THEN Ropes.Write(Ropes.Cat(stringS, Ropes.FromString(arg))); Out.Ln
     ELSIF kind = "<" THEN WriteBool(Ropes.HasPrefix(stringS, arg))
     ELSIF kind = ">" THEN WriteBool(Ropes.HasSuffix(stringS, arg))
+    ELSIF kind = "(" THEN WriteBool(Ropes.HasPrefixRope(stringS, Ropes.FromString(arg)))
+    ELSIF kind = ")" THEN WriteBool(Ropes.HasSuffixRope(stringS, Ropes.FromString(arg)))
+    ELSIF kind = "!" THEN WriteBool(Ropes.MatchAtRope(stringS, stringPos, Ropes.FromString(arg)))
     ELSE WriteBool(Ropes.MatchAt(stringS, stringPos, arg))
     END
   END;
@@ -895,6 +901,21 @@ PROCEDURE MatchAtArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN
 BEGIN
   StringArg("@", arg); RETURN TRUE
 END MatchAtArgHandler;
+
+PROCEDURE HasPrefixRopeArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg("(", arg); RETURN TRUE
+END HasPrefixRopeArgHandler;
+
+PROCEDURE HasSuffixRopeArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg(")", arg); RETURN TRUE
+END HasSuffixRopeArgHandler;
+
+PROCEDURE MatchAtRopeArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg("!", arg); RETURN TRUE
+END MatchAtRopeArgHandler;
 
 (* --- fromint N --- *)
 
@@ -1266,6 +1287,9 @@ BEGIN
   hasPrefixParser := ArgParser.NewParser("hasprefix S P  Print TRUE or FALSE: whether S begins with P.", HasPrefixArgHandler);
   hasSuffixParser := ArgParser.NewParser("hassuffix S P  Print TRUE or FALSE: whether S ends with P.", HasSuffixArgHandler);
   matchAtParser := ArgParser.NewParser("matchat S POS P  Print TRUE or FALSE: whether P occurs in S at POS.", MatchAtArgHandler);
+  hasPrefixRopeParser := ArgParser.NewParser("hasprefixrope S P  Print TRUE or FALSE: hasprefix with P as a rope.", HasPrefixRopeArgHandler);
+  hasSuffixRopeParser := ArgParser.NewParser("hassuffixrope S P  Print TRUE or FALSE: hassuffix with P as a rope.", HasSuffixRopeArgHandler);
+  matchAtRopeParser := ArgParser.NewParser("matchatrope S POS P  Print TRUE or FALSE: matchat with P as a rope.", MatchAtRopeArgHandler);
   toCharsParser := ArgParser.NewParser(
     "tochars S  Print the length of ToChars(S), which counts the 0X it ends with, a space, and its characters.",
     ToCharsArgHandler);
@@ -1357,6 +1381,9 @@ BEGIN
   parser.AddCommand(ArgParser.MakeCommand("hasprefix", hasPrefixParser));
   parser.AddCommand(ArgParser.MakeCommand("hassuffix", hasSuffixParser));
   parser.AddCommand(ArgParser.MakeCommand("matchat", matchAtParser));
+  parser.AddCommand(ArgParser.MakeCommand("hasprefixrope", hasPrefixRopeParser));
+  parser.AddCommand(ArgParser.MakeCommand("hassuffixrope", hasSuffixRopeParser));
+  parser.AddCommand(ArgParser.MakeCommand("matchatrope", matchAtRopeParser));
   parser.AddCommand(ArgParser.MakeCommand("tochars", toCharsParser));
   parser.AddCommand(ArgParser.MakeCommand("join", joinParser));
   parser.AddCommand(ArgParser.MakeCommand("catsep", catSepParser));

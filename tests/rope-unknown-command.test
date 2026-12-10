@@ -179,6 +179,15 @@ hassuffix S P  Print TRUE or FALSE: whether S ends with P.
 matchat S POS P  Print TRUE or FALSE: whether P occurs in S at POS.
 
 
+hasprefixrope S P  Print TRUE or FALSE: hasprefix with P as a rope.
+
+
+hassuffixrope S P  Print TRUE or FALSE: hassuffix with P as a rope.
+
+
+matchatrope S POS P  Print TRUE or FALSE: matchat with P as a rope.
+
+
 tochars S  Print the length of ToChars(S), which counts the 0X it ends with, a space, and its characters.
 
 

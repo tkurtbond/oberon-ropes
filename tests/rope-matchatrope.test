@@ -1,0 +1,9 @@
+# MatchAtRope: TRUE in the middle.
+program RopeTool
+arg matchatrope
+arg hello world
+arg 6
+arg wor
+status 0
+output
+TRUE

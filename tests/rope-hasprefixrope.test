@@ -1,0 +1,8 @@
+# HasPrefixRope: the prefix made a rope.
+program RopeTool
+arg hasprefixrope
+arg hello world
+arg hello
+status 0
+output
+TRUE

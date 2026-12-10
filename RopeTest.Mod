@@ -1325,14 +1325,14 @@ END NaiveMatch;
    from -2 to n + 2. *)
 PROCEDURE CheckMatch;
   VAR text, pat: ARRAY 128 OF CHAR; r: Ropes.Rope; n, start, len, pos, k: LONGINT; shape: INTEGER;
-      variant: INTEGER; okAt, okPrefix, okSuffix: BOOLEAN;
+      variant: INTEGER; okAt, okPrefix, okSuffix, okRope: BOOLEAN; p: Ropes.Rope;
 BEGIN
   n := 90;
   FOR k := 0 TO n - 1 DO
     IF k MOD 13 = 12 THEN text[k] := "c" ELSIF k MOD 7 = 6 THEN text[k] := "b" ELSE text[k] := "a" END
   END;
   text[n] := 0X;
-  okAt := TRUE; okPrefix := TRUE; okSuffix := TRUE;
+  okAt := TRUE; okPrefix := TRUE; okSuffix := TRUE; okRope := TRUE;
   FOR shape := 0 TO 3 DO
     r := Shaped(text, n, shape);
     FOR start := 0 TO n - 1 DO
@@ -1344,11 +1344,19 @@ BEGIN
             IF (variant = 1) & (len > 0) THEN
               IF pat[len - 1] = "a" THEN pat[len - 1] := "b" ELSE pat[len - 1] := "a" END
             END;
+            (* The rope pattern: an unchanged slice of another shape's
+               rope, so often several leaves; a changed one, one leaf. *)
+            IF variant = 0 THEN p := Ropes.Substring(Shaped(text, n, (shape + 1) MOD 4), start, len)
+            ELSE p := Ropes.FromString(pat)
+            END;
             FOR pos := -2 TO n + 2 DO
-              IF Ropes.MatchAt(r, pos, pat) # NaiveMatch(text, n, pos, pat, len) THEN okAt := FALSE END
+              IF Ropes.MatchAt(r, pos, pat) # NaiveMatch(text, n, pos, pat, len) THEN okAt := FALSE END;
+              IF Ropes.MatchAtRope(r, pos, p) # NaiveMatch(text, n, pos, pat, len) THEN okRope := FALSE END
             END;
             IF Ropes.HasPrefix(r, pat) # NaiveMatch(text, n, 0, pat, len) THEN okPrefix := FALSE END;
-            IF Ropes.HasSuffix(r, pat) # NaiveMatch(text, n, n - len, pat, len) THEN okSuffix := FALSE END
+            IF Ropes.HasSuffix(r, pat) # NaiveMatch(text, n, n - len, pat, len) THEN okSuffix := FALSE END;
+            IF Ropes.HasPrefixRope(r, p) # NaiveMatch(text, n, 0, pat, len) THEN okRope := FALSE END;
+            IF Ropes.HasSuffixRope(r, p) # NaiveMatch(text, n, n - len, pat, len) THEN okRope := FALSE END
           END
         END
       END
@@ -1357,6 +1365,7 @@ BEGIN
   Check(okAt, "MatchAt: every slice of 0 to 40 characters, and each with its last character changed, at every position, four tree shapes, agree with a naive match");
   Check(okPrefix, "HasPrefix: the same patterns, four tree shapes, agree with a naive match");
   Check(okSuffix, "HasSuffix: the same patterns, four tree shapes, agree with a naive match");
+  Check(okRope, "MatchAtRope, HasPrefixRope and HasSuffixRope: the same patterns as ropes, often of several leaves, four tree shapes, agree with a naive match");
   r := Ropes.FromString("abc");
   Check(Ropes.HasPrefix(r, "") & Ropes.HasSuffix(r, "") & Ropes.HasPrefix(NIL, "") & Ropes.HasSuffix(NIL, ""),
     "HasPrefix and HasSuffix: the empty string, of a rope and of NIL");
@@ -1364,7 +1373,11 @@ BEGIN
     "HasPrefix and HasSuffix: a string longer than the rope");
   Check(Ropes.MatchAt(NIL, 0, "") & ~Ropes.MatchAt(NIL, 1, "") & ~Ropes.MatchAt(NIL, -1, "") & Ropes.MatchAt(r, 3, "")
         & ~Ropes.MatchAt(r, 4, "") & ~Ropes.MatchAt(r, -1, "a"),
-    "MatchAt: an empty string matches only at 0 .. Length; no clamping")
+    "MatchAt: an empty string matches only at 0 .. Length; no clamping");
+  Check(Ropes.HasPrefixRope(r, NIL) & Ropes.HasSuffixRope(r, NIL) & Ropes.HasPrefixRope(NIL, NIL)
+        & ~Ropes.HasPrefixRope(NIL, r) & ~Ropes.HasSuffixRope(Ropes.FromString("bc"), r)
+        & Ropes.MatchAtRope(r, 3, NIL) & ~Ropes.MatchAtRope(r, 4, NIL) & ~Ropes.MatchAtRope(r, -1, NIL),
+    "HasPrefixRope, HasSuffixRope and MatchAtRope: NIL patterns and ropes, a longer pattern, no clamping")
 END CheckMatch;
 
 PROCEDURE CheckToChars;

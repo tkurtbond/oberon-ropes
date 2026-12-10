@@ -1,0 +1,8 @@
+# HasSuffixRope: a suffix longer than the rope.
+program RopeTool
+arg hassuffixrope
+arg world
+arg hello world
+status 0
+output
+FALSE
