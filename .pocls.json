@@ -1,0 +1,7 @@
+{
+  "importPath": [
+    "~/Repos/Oberon/Peaseblossom/rtl/llvm",
+    "~/Repos/Oberon/ArgParser"
+  ],
+  "arguments": ["-clear-library-path"]
+}
