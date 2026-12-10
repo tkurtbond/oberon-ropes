@@ -1,0 +1,11 @@
+# Ropes.WrapSet breaking only at "-": the spaces stay inside the lines.
+program RopeTool
+arg wrapset
+arg aa bb-cc dd-ee
+arg -
+arg 5
+status 0
+output
+|aa bb|
+|cc dd|
+|ee|

@@ -356,6 +356,31 @@ change to Ropes:
   PicFormat, PicSprintf, PicLexer, PicParser and PicInput. This is
   style only.
 
+Progress. Each repo's own PLAN.md records the details:
+
+- **mppic** (done, 2026-12-10, mppic `762c935` on `devel`). Kept:
+  `PicTroff.Number` (fractions), `PicSprintf.Number` (a saturating,
+  unsigned parse) and `PicIO.WriteInt` (an output sink).
+- **podoc** (done, 2026-12-10, podoc `8bf9d0b` on `devel`). Kept:
+  `PdRst.Trim` and `TrimR` and `PdEq.OneLine`, whose blanks aren't
+  `Whitespace`, and the UTF-8 `LowerRope` helpers.
+- **obesm2_fmt2, pobesm2_fmt2, besm2_cg_po** (done, 2026-12-10, not
+  yet committed). `Besm2Text` keeps its API as thin wrappers. Kept:
+  the Latin-1 `FoldCI`, and `Besm2Upgrade.Number` and `Prefix`, which
+  work on an `ARRAY OF CHAR`. `Besm2Layout.Pad` measures display
+  width and `WordWrap` doesn't break at form feed as `Wrap` does, so
+  Ropes gained `PadLeftMeasured` and `PadRightMeasured`, which take a
+  `Measure` as `Wrap` does (`PadLeft` and `PadRight` are them with
+  NIL), and `WrapSet`, which takes the break characters (`Wrap` is it
+  with `Whitespace`). RopeTool has them as `padleft8`, `padright8` and
+  `wrapset`; `Pad` and `WordWrap` now call them. `Besm2Text`'s `TestText` checks that `Trim` returns `r` itself
+  when there is nothing to strip. `TrimSet` didn't: `Substring` of the
+  whole of a leaf made a copy (a Concat already returned itself). Now
+  `Substring` returns the whole of any rope as the rope itself, since
+  nodes are immutable, and RopeTest checks it for `Substring`, `Trim`,
+  `TrimLeft` and `TrimRight`.
+- **ova_fmt_po, ova_cg_po**: to do.
+
 #### E1: Not for Ropes: companion modules or the apps themselves
 
 - **Rope-keyed hash table.** `PicTables.Mod` has nothing specific to

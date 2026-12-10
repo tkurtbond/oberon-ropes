@@ -127,6 +127,15 @@ BEGIN
 
   s := Ropes.Substring(r, 100, 5);
   Check(s = NIL, "Substring starting past the end is NIL");
+
+  (* Nodes are immutable, so the whole of a rope is the rope itself, not
+     a copy: a leaf as well as a Concat, and after clamping too. *)
+  s := Ropes.FromString("0123456789abcdefghijklmnopqrstuvwxyz");
+  Check((Ropes.Substring(r, 0, Ropes.Length(r)) = r) & (Ropes.Substring(s, 0, Ropes.Length(s)) = s)
+        & (Ropes.Substring(s, -3, MAX(LONGINT)) = s),
+        "Substring of the whole rope is the rope itself, leaf or Concat, clamped or not");
+  Check((Ropes.Trim(s) = s) & (Ropes.TrimLeft(s) = s) & (Ropes.TrimRight(s) = s),
+        "Trim, TrimLeft and TrimRight return a rope with nothing to strip as it is")
 END CheckSubstring;
 
 PROCEDURE CheckInsert;
@@ -1741,7 +1750,35 @@ BEGIN
     END
   END;
   Check(ok, "PadLeft, PadRight: lengths 0 to 30, widths -2 to 40, agree with a naive pad");
-  Check(same, "PadLeft, PadRight: r itself when it is already as wide")
+  Check(same, "PadLeft, PadRight: r itself when it is already as wide");
+
+  (* n two-byte UTF-8 characters, measured with Utf8Length, so a pad
+     adds a character, not a byte. *)
+  FOR k := 0 TO 29 DO
+    IF ODD(k) THEN text[k] := 0A9X ELSE text[k] := 0C3X END
+  END;
+  ok := TRUE; same := TRUE;
+  FOR n := 0 TO 15 DO
+    r := Chunked(text, 2 * n, 5);
+    FOR w := -2 TO 20 DO
+      a := Ropes.PadLeftMeasured(r, w, ".", Ropes.Utf8Length);
+      b := Ropes.PadRightMeasured(r, w, ".", Ropes.Utf8Length);
+      IF w <= n THEN
+        same := same & (a = r) & (b = r)
+      ELSE
+        FOR k := 0 TO w - n - 1 DO out[k] := "." END;
+        FOR k := 0 TO 2 * n - 1 DO out[w - n + k] := text[k] END;
+        ok := ok & RopeIs(a, out, 0, w + n);
+        FOR k := 0 TO 2 * n - 1 DO out[k] := text[k] END;
+        FOR k := 2 * n TO w + n - 1 DO out[k] := "." END;
+        ok := ok & RopeIs(b, out, 0, w + n)
+      END;
+      ok := ok & Ropes.Equal(Ropes.PadLeftMeasured(r, w, ".", NIL), Ropes.PadLeft(r, w, "."))
+        & Ropes.Equal(Ropes.PadRightMeasured(r, w, ".", NIL), Ropes.PadRight(r, w, "."))
+    END
+  END;
+  Check(ok, "PadLeftMeasured, PadRightMeasured: 0 to 15 two-byte characters, widths -2 to 20, by Utf8Length, agree with a naive pad; a NIL measure is PadLeft's and PadRight's");
+  Check(same, "PadLeftMeasured, PadRightMeasured: r itself when it is already as wide")
 END CheckPad;
 
 PROCEDURE CheckBuilder;
@@ -1870,15 +1907,17 @@ BEGIN
   Check(Ropes.CollapseBlanks(Ropes.Cat(Ropes.FromChar(9X), Ropes.FromString("  "))) = NIL, "CollapseBlanks: all whitespace gives NIL")
 END CheckCollapseBlanks;
 
-PROCEDURE NaiveWrap(VAR text: ARRAY OF CHAR; n, width: LONGINT; VAR out: ARRAY OF CHAR; VAR len: LONGINT);
+(* The lines a greedy fill of text[0 .. n-1] to width gives, joined by
+   "|", with the characters in set separating words. *)
+PROCEDURE NaiveWrap(VAR text: ARRAY OF CHAR; n, width: LONGINT; VAR set: Ropes.CharSet; VAR out: ARRAY OF CHAR; VAR len: LONGINT);
   VAR k, start, curW: LONGINT;
 BEGIN
   len := 0; curW := -1; k := 0;
   LOOP
-    WHILE (k < n) & IsBlank(text[k]) DO INC(k) END;
+    WHILE (k < n) & set.has[ORD(text[k])] DO INC(k) END;
     IF k = n THEN EXIT END;
     start := k;
-    WHILE (k < n) & ~IsBlank(text[k]) DO INC(k) END;
+    WHILE (k < n) & ~set.has[ORD(text[k])] DO INC(k) END;
     IF curW < 0 THEN curW := k - start
     ELSIF curW + 1 + k - start <= width THEN out[len] := " "; INC(len); INC(curW, 1 + k - start)
     ELSE out[len] := "|"; INC(len); curW := k - start
@@ -1888,29 +1927,39 @@ BEGIN
 END NaiveWrap;
 
 PROCEDURE CheckWrap;
-  VAR text, out: ARRAY 160 OF CHAR; r: Ropes.Rope; p, q: Ropes.Pieces; n, k, w, len: LONGINT; shape: INTEGER; ok: BOOLEAN;
+  VAR text, out, out2: ARRAY 160 OF CHAR; r: Ropes.Rope; p, q: Ropes.Pieces; n, k, w, len, len2: LONGINT;
+    shape: INTEGER; ok, okSet: BOOLEAN; ws, breaks: Ropes.CharSet;
 BEGIN
+  (* Words, blanks, line feeds and form feeds; WrapSet is given blank
+     and line feed but not form feed, as BESM2's WordWrap breaks. *)
   FOR k := 0 TO 149 DO
     CASE (k * 5) MOD 19 OF
       0, 1: text[k] := " "
     | 2: text[k] := 0AX
+    | 3: text[k] := 0CX
     ELSE text[k] := CHR(ORD("a") + k MOD 26)
     END
   END;
-  ok := TRUE;
+  FOR k := 0 TO 255 DO ws.has[k] := IsBlank(CHR(k)) END;
+  Ropes.MakeCharSet(" ", breaks); breaks.has[0AH] := TRUE;
+  ok := TRUE; okSet := TRUE;
   n := 0;
   WHILE n <= 150 DO
     FOR w := 0 TO 30 DO
-      NaiveWrap(text, n, w, out, len);
+      NaiveWrap(text, n, w, ws, out, len);
+      NaiveWrap(text, n, w, breaks, out2, len2);
       FOR shape := 0 TO 3 DO
         r := Shaped(text, n, shape);
         p := Ropes.Wrap(r, w, NIL);
-        ok := ok & RopeIs(Ropes.Join(p, 0, LEN(p^), "|"), out, 0, len)
+        ok := ok & RopeIs(Ropes.Join(p, 0, LEN(p^), "|"), out, 0, len);
+        p := Ropes.WrapSet(r, breaks, w, NIL);
+        okSet := okSet & RopeIs(Ropes.Join(p, 0, LEN(p^), "|"), out2, 0, len2)
       END
     END;
     INC(n, 3)
   END;
   Check(ok, "Wrap: prefixes of words and whitespace, widths 0 to 30, four tree shapes, agree with a naive greedy fill");
+  Check(okSet, "WrapSet: the same with blank and line feed as the breaks, so a form feed is part of a word");
   p := Ropes.Wrap(NIL, 10, NIL);
   Check((LEN(p^) = 1) & (p[0] = NIL), "Wrap: no words give one empty line");
   text[0] := 0C3X; text[1] := 0A9X; text[2] := 0C3X; text[3] := 0A9X; text[4] := " "; text[5] := 0C3X; text[6] := 0A9X;

@@ -196,6 +196,12 @@ padleft S WIDTH CH  Print S with CH before it to make it WIDTH long.
 padright S WIDTH CH  Print S with CH after it to make it WIDTH long.
 
 
+padleft8 S WIDTH CH  As padleft, but measuring UTF-8 characters rather than bytes.
+
+
+padright8 S WIDTH CH  As padright, but measuring UTF-8 characters rather than bytes.
+
+
 build CH S N R  Print what a Builder holds after PutChar CH, PutString S, PutInt N and PutRope R.
 
 
@@ -221,6 +227,9 @@ wrap S WIDTH  Print the words of S filled into lines WIDTH wide, each between |s
 
 
 wrap8 S WIDTH  As wrap, but measuring UTF-8 characters rather than bytes.
+
+
+wrapset S CHARS WIDTH  As wrap, but breaking only at the characters in CHARS.
 
 
 sort S SEP  Print the pieces of S split on SEP, sorted, joined with SEP.

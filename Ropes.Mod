@@ -54,7 +54,8 @@ MODULE Ropes;
    CatSep, ReplaceAll, Lines, PadLeft and PadRight, the Builder
    (StartBuilder, PutChar, PutString, PutInt, PutRope, Built),
    Utf8Length, LongestRun, CollapseBlanks, Enclose, Wrap with its
-   Measure type, and Sort with its Less type.
+   Measure type, and Sort with its Less type; then WrapSet,
+   PadLeftMeasured and PadRightMeasured, which measure as Wrap does.
 
    FromChars and FromSubchars are FromString and FromSubstring for a big
    buffer: they take it by reference, where a value open array is copied
@@ -597,13 +598,15 @@ END Source;
 
 (* --- Substring --- *)
 
-(* Precondition: r # NIL, 0 <= start, start + len <= Length(r), len > 0. *)
+(* Precondition: r # NIL, 0 <= start, start + len <= Length(r), len > 0.
+   The whole of r is r itself, a leaf as well as a Concat: nodes are
+   immutable, so it is shared, not copied. *)
 PROCEDURE SubstrHelper(r: Rope; start, len: LONGINT): Rope;
   VAR c: Concat; leftPart, rightPart: Rope;
 BEGIN
+  IF (start = 0) & (len = r.length) THEN RETURN r END;
   IF r IS Leaf THEN RETURN NewLeaf(r(Leaf).chars^, start, len) END;
   c := r(Concat);
-  IF (start <= 0) & (len >= c.length) THEN RETURN r END;
   IF start >= c.left.length THEN
     RETURN SubstrHelper(c.right, start - c.left.length, len)
   ELSIF start + len <= c.left.length THEN
@@ -616,7 +619,8 @@ BEGIN
 END SubstrHelper;
 
 (* start is clamped to 0 and start + len to Length(r); NIL if the clamped
-   length is <= 0 or r is NIL.  The clamp is written len > r.length -
+   length is <= 0 or r is NIL, and r itself if the clamped range is all
+   of r.  The clamp is written len > r.length -
    start, never start + len > r.length, which wraps negative for a len
    near MAX(LONGINT) and passed it through to trap (Bug B1). *)
 PROCEDURE Substring*(r: Rope; start, len: LONGINT): Rope;
@@ -1848,13 +1852,37 @@ BEGIN
   RETURN Cat(Make(count - Length(r), pad), r)
 END Tail;
 
+(* r with pads added before it to make it width wide, as measure
+   measures r (Length if measure is NIL; Utf8Length for UTF-8 text), one
+   unit per pad; r itself if it is that wide already, or wider.  For a
+   table column of UTF-8 text, where a byte count would leave a cell
+   holding a "×" short. *)
+PROCEDURE PadLeftMeasured*(r: Rope; width: LONGINT; pad: CHAR; measure: Measure): Rope;
+  VAR w: LONGINT;
+BEGIN
+  IF measure = NIL THEN measure := Length END;
+  w := measure(r);
+  IF w >= width THEN RETURN r END;
+  RETURN Cat(Make(width - w, pad), r)
+END PadLeftMeasured;
+
+(* r with pads added after it to make it width wide, as
+   PadLeftMeasured measures it. *)
+PROCEDURE PadRightMeasured*(r: Rope; width: LONGINT; pad: CHAR; measure: Measure): Rope;
+  VAR w: LONGINT;
+BEGIN
+  IF measure = NIL THEN measure := Length END;
+  w := measure(r);
+  IF w >= width THEN RETURN r END;
+  RETURN Cat(r, Make(width - w, pad))
+END PadRightMeasured;
+
 (* r with pad added before it to make it width characters long; r
    itself if it is that long already, or longer.  Unlike Tail, it never
    cuts r short, so it can right-align or zero-pad a number. *)
 PROCEDURE PadLeft*(r: Rope; width: LONGINT; pad: CHAR): Rope;
 BEGIN
-  IF Length(r) >= width THEN RETURN r END;
-  RETURN Cat(Make(width - Length(r), pad), r)
+  RETURN PadLeftMeasured(r, width, pad, NIL)
 END PadLeft;
 
 (* r with pad added after it to make it width characters long; r itself
@@ -1862,8 +1890,7 @@ END PadLeft;
    short. *)
 PROCEDURE PadRight*(r: Rope; width: LONGINT; pad: CHAR): Rope;
 BEGIN
-  IF Length(r) >= width THEN RETURN r END;
-  RETURN Cat(r, Make(width - Length(r), pad))
+  RETURN PadRightMeasured(r, width, pad, NIL)
 END PadRight;
 
 (* --- Map --- *)
@@ -2273,14 +2300,15 @@ BEGIN
   RETURN PrependString(left, AppendString(r, right))
 END Enclose;
 
-(* r's words, the runs of characters that are not Whitespace, filled
-   into lines greedily: each line takes as many words as fit in width,
-   one space between each two, as measure measures them (Length if
-   measure is NIL; Utf8Length for UTF-8 text).  A word wider than width
-   gets a line to itself.  Whitespace in r goes, line breaks included.
-   There is always at least one line: an r with no words gives one
-   empty line (NIL), so a table cell, say, still gets its row. *)
-PROCEDURE Wrap*(r: Rope; width: LONGINT; measure: Measure): Pieces;
+(* r's words, the runs of characters that are not in set, filled into
+   lines greedily: each line takes as many words as fit in width, one
+   space between each two, as measure measures them (Length if measure
+   is NIL; Utf8Length for UTF-8 text).  A word wider than width gets a
+   line to itself.  The characters in set go, line breaks included if
+   set has them.  There is always at least one line: an r with no words
+   gives one empty line (NIL), so a table cell, say, still gets its row.
+   VAR only so that set is not copied; it is not changed. *)
+PROCEDURE WrapSet*(r: Rope; VAR set: CharSet; width: LONGINT; measure: Measure): Pieces;
   VAR lines, bigger, result: Pieces; count, i, from, start, len, curW, wordW: LONGINT;
     cur, word: Rope;
 
@@ -2300,7 +2328,7 @@ BEGIN
   NEW(lines, 8); count := 0;
   cur := NIL; curW := 0; from := 0;
   LOOP
-    FindToken(r, Whitespace, FALSE, from, start, len);
+    FindToken(r, set, FALSE, from, start, len);
     IF len = 0 THEN EXIT END;
     word := Substring(r, start, len);
     wordW := measure(word);
@@ -2319,6 +2347,14 @@ BEGIN
   NEW(result, count);
   FOR i := 0 TO count - 1 DO result[i] := lines[i] END;
   RETURN result
+END WrapSet;
+
+(* WrapSet with Whitespace: words are the runs of characters that are
+   not whitespace, and every whitespace character, line breaks
+   included, goes. *)
+PROCEDURE Wrap*(r: Rope; width: LONGINT; measure: Measure): Pieces;
+BEGIN
+  RETURN WrapSet(r, Whitespace, width, measure)
 END Wrap;
 
 (* Sorts p[lo .. hi - 1] by less, through tmp, which is as long as p. *)

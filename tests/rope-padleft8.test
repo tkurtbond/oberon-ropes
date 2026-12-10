@@ -1,0 +1,9 @@
+# Ropes.PadLeftMeasured with Utf8Length: two two-byte characters padded to 5.
+program RopeTool
+arg padleft8
+arg éé
+arg 5
+arg *
+status 0
+output
+***éé

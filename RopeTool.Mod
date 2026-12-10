@@ -30,7 +30,8 @@ VAR
   appendParser, prependParser, fromIntParser, hasPrefixParser, hasSuffixParser, matchAtParser,
   toCharsParser, joinParser, catSepParser, replaceAllParser, padLeftParser, padRightParser,
   buildParser, parseIntParser, splitLinesParser, utf8LenParser, longestRunParser, collapseParser,
-  encloseParser, wrapParser, wrap8Parser, sortParser: ArgParser.Parser;
+  encloseParser, wrapParser, wrap8Parser, sortParser,
+  wrapSetParser, padLeft8Parser, padRight8Parser: ArgParser.Parser;
 
   catCount: INTEGER; catA: Ropes.Rope;
   subCount: INTEGER; subS: Ropes.Rope; subStart: LONGINT;
@@ -948,7 +949,7 @@ END ToCharsArgHandler;
 
 (* --- Phase E1.3: join, catsep, replaceall, padleft, padright, build,
    parseint, splitlines, utf8len, longestrun, collapse, enclose, wrap, wrap8,
-   sort ---
+   sort; and from Phase E1.4, padleft8, padright8 and wrapset ---
 
    Each of these collects its arguments in args, through Collect, and
    acts once it has the last one. *)
@@ -1011,6 +1012,24 @@ BEGIN
   END;
   RETURN TRUE
 END PadRightArgHandler;
+
+(* padleft8 and padright8: padleft and padright measuring UTF-8
+   characters, with PadLeftMeasured and PadRightMeasured. *)
+PROCEDURE PadLeft8ArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  IF Collect(arg, 3) THEN
+    Ropes.Write(Ropes.PadLeftMeasured(Ropes.FromString(args[0]), ParseInt(args[1]), args[2][0], Ropes.Utf8Length)); Out.Ln
+  END;
+  RETURN TRUE
+END PadLeft8ArgHandler;
+
+PROCEDURE PadRight8ArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  IF Collect(arg, 3) THEN
+    Ropes.Write(Ropes.PadRightMeasured(Ropes.FromString(args[0]), ParseInt(args[1]), args[2][0], Ropes.Utf8Length)); Out.Ln
+  END;
+  RETURN TRUE
+END PadRight8ArgHandler;
 
 (* build CH S N R: PutChar, PutString, PutInt and PutRope, in that
    order, into one Builder, and prints what Built gives. *)
@@ -1077,16 +1096,33 @@ BEGIN
   RETURN TRUE
 END EncloseArgHandler;
 
-(* wrap S WIDTH prints the lines of Wrap(S, WIDTH, NIL), each between
-   "|"s so that its ends show; wrap8 measures with Utf8Length. *)
-PROCEDURE WrapLines(measure: Ropes.Measure);
-  VAR p: Ropes.Pieces; i: LONGINT;
+(* Prints p's lines, each between "|"s so that its ends show. *)
+PROCEDURE PrintWrapped(p: Ropes.Pieces);
+  VAR i: LONGINT;
 BEGIN
-  p := Ropes.Wrap(Ropes.FromString(args[0]), ParseInt(args[1]), measure);
   FOR i := 0 TO LEN(p^) - 1 DO
     Out.Char("|"); Ropes.Write(p[i]); Out.Char("|"); Out.Ln
   END
+END PrintWrapped;
+
+(* wrap S WIDTH prints the lines of Wrap(S, WIDTH, NIL); wrap8 measures
+   with Utf8Length. *)
+PROCEDURE WrapLines(measure: Ropes.Measure);
+BEGIN
+  PrintWrapped(Ropes.Wrap(Ropes.FromString(args[0]), ParseInt(args[1]), measure))
 END WrapLines;
+
+(* wrapset S CHARS WIDTH prints the lines of WrapSet(S, CHARS, WIDTH,
+   NIL). *)
+PROCEDURE WrapSetArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+  VAR set: Ropes.CharSet;
+BEGIN
+  IF Collect(arg, 3) THEN
+    Ropes.MakeCharSet(args[1], set);
+    PrintWrapped(Ropes.WrapSet(Ropes.FromString(args[0]), set, ParseInt(args[2]), NIL))
+  END;
+  RETURN TRUE
+END WrapSetArgHandler;
 
 PROCEDURE WrapArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
 BEGIN
@@ -1240,6 +1276,8 @@ BEGIN
   replaceAllParser := ArgParser.NewParser("replaceall S PATTERN BY  Print S with every PATTERN replaced by BY.", ReplaceAllArgHandler);
   padLeftParser := ArgParser.NewParser("padleft S WIDTH CH  Print S with CH before it to make it WIDTH long.", PadLeftArgHandler);
   padRightParser := ArgParser.NewParser("padright S WIDTH CH  Print S with CH after it to make it WIDTH long.", PadRightArgHandler);
+  padLeft8Parser := ArgParser.NewParser("padleft8 S WIDTH CH  As padleft, but measuring UTF-8 characters rather than bytes.", PadLeft8ArgHandler);
+  padRight8Parser := ArgParser.NewParser("padright8 S WIDTH CH  As padright, but measuring UTF-8 characters rather than bytes.", PadRight8ArgHandler);
   buildParser := ArgParser.NewParser(
     "build CH S N R  Print what a Builder holds after PutChar CH, PutString S, PutInt N and PutRope R.",
     BuildArgHandler);
@@ -1257,6 +1295,7 @@ BEGIN
   encloseParser := ArgParser.NewParser("enclose S L R  Print L, S and R.", EncloseArgHandler);
   wrapParser := ArgParser.NewParser("wrap S WIDTH  Print the words of S filled into lines WIDTH wide, each between |s.", WrapArgHandler);
   wrap8Parser := ArgParser.NewParser("wrap8 S WIDTH  As wrap, but measuring UTF-8 characters rather than bytes.", Wrap8ArgHandler);
+  wrapSetParser := ArgParser.NewParser("wrapset S CHARS WIDTH  As wrap, but breaking only at the characters in CHARS.", WrapSetArgHandler);
   sortParser := ArgParser.NewParser("sort S SEP  Print the pieces of S split on SEP, sorted, joined with SEP.", SortArgHandler);
 
   parser := ArgParser.NewParser("ropetool [options] command arguments...", TopArgHandler);
@@ -1324,6 +1363,8 @@ BEGIN
   parser.AddCommand(ArgParser.MakeCommand("replaceall", replaceAllParser));
   parser.AddCommand(ArgParser.MakeCommand("padleft", padLeftParser));
   parser.AddCommand(ArgParser.MakeCommand("padright", padRightParser));
+  parser.AddCommand(ArgParser.MakeCommand("padleft8", padLeft8Parser));
+  parser.AddCommand(ArgParser.MakeCommand("padright8", padRight8Parser));
   parser.AddCommand(ArgParser.MakeCommand("build", buildParser));
   parser.AddCommand(ArgParser.MakeCommand("parseint", parseIntParser));
   parser.AddCommand(ArgParser.MakeCommand("splitlines", splitLinesParser));
@@ -1333,6 +1374,7 @@ BEGIN
   parser.AddCommand(ArgParser.MakeCommand("enclose", encloseParser));
   parser.AddCommand(ArgParser.MakeCommand("wrap", wrapParser));
   parser.AddCommand(ArgParser.MakeCommand("wrap8", wrap8Parser));
+  parser.AddCommand(ArgParser.MakeCommand("wrapset", wrapSetParser));
   parser.AddCommand(ArgParser.MakeCommand("sort", sortParser));
 
   parser.ParseArguments(1)
