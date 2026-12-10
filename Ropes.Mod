@@ -47,6 +47,11 @@ MODULE Ropes;
    made TrimLeft and TrimRight leaf walks instead of a Fetch per
    character.
 
+   Added for this module's own users, after a survey of the programs
+   that import it found each had written them for itself: AppendString
+   and PrependString, FromInt, HasPrefix, HasSuffix and MatchAt, and
+   ToChars with its Chars type.
+
    FromChars and FromSubchars are FromString and FromSubstring for a big
    buffer: they take it by reference, where a value open array is copied
    onto the stack, and one of a few megabytes overflows it.
@@ -159,6 +164,9 @@ TYPE
   Mapping* = RECORD
     to*: ARRAY 256 OF CHAR
   END;
+
+  (* The result of ToChars: a rope's characters and a terminating 0X. *)
+  Chars* = POINTER TO ARRAY OF CHAR;
 
   (* The result of SplitArray: one entry per piece, in order. *)
   Pieces* = POINTER TO ARRAY OF Rope;
@@ -883,6 +891,52 @@ BEGIN
   RETURN CompareString(r, s) = 0
 END EqualString;
 
+(* Whether r's characters from pos are s[0 .. sLen-1]: a leaf walk from
+   pos that stops at the first mismatch.  FALSE if pos < 0 or the match
+   would run past r's end; TRUE for sLen = 0 and 0 <= pos <= Length(r).
+   s is VAR only so that it is not copied. *)
+PROCEDURE MatchCore(r: Rope; pos: LONGINT; VAR s: ARRAY OF CHAR; sLen: LONGINT): BOOLEAN;
+  VAR w: LeafWalk; leaf: Leaf; off, k: LONGINT;
+BEGIN
+  IF (pos < 0) OR (sLen > Length(r) - pos) THEN RETURN FALSE END;
+  IF sLen = 0 THEN RETURN TRUE END;
+  StartWalkAt(w, r, pos, TRUE, leaf, off);
+  k := 0;
+  LOOP
+    IF leaf.chars[off] # s[k] THEN RETURN FALSE END;
+    INC(k);
+    IF k = sLen THEN RETURN TRUE END;
+    INC(off);
+    IF off = leaf.length THEN leaf := NextLeaf(w); off := 0 END
+  END
+END MatchCore;
+
+(* Whether s, up to its terminating 0X, occurs in r at pos.  Reads only
+   r's characters from pos, stopping at the first mismatch, where Find
+   would scan on.  FALSE if pos < 0 or pos > Length(r) (no clamping: a
+   match is at one place or not at all), or if s runs past r's end;
+   TRUE for an empty s and 0 <= pos <= Length(r). *)
+PROCEDURE MatchAt*(r: Rope; pos: LONGINT; s: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  RETURN MatchCore(r, pos, s, StrLen(s))
+END MatchAt;
+
+(* Whether r begins with s, up to its terminating 0X; TRUE for an empty
+   s.  MatchAt(r, 0, s). *)
+PROCEDURE HasPrefix*(r: Rope; s: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  RETURN MatchCore(r, 0, s, StrLen(s))
+END HasPrefix;
+
+(* Whether r ends with s, up to its terminating 0X; TRUE for an empty
+   s.  MatchAt(r, Length(r) - StrLen(s), s). *)
+PROCEDURE HasSuffix*(r: Rope; s: ARRAY OF CHAR): BOOLEAN;
+  VAR sLen: LONGINT;
+BEGIN
+  sLen := StrLen(s);
+  RETURN MatchCore(r, Length(r) - sLen, s, sLen)
+END HasSuffix;
+
 PROCEDURE HashFolded(r: Rope; fold: BOOLEAN): HUGEINT;
   VAR w: LeafWalk; leaf: Leaf; h: HUGEINT; i: LONGINT; c: CHAR;
 BEGIN
@@ -1505,6 +1559,76 @@ BEGIN
   IF (start < 0) OR (len > LEN(s) - start) THEN HALT(1) END;
   RETURN NewLeaf(s, start, len)
 END FromSubchars;
+
+(* r followed by the characters of s up to its terminating 0X:
+   Cat(r, FromString(s)), the string counterpart of AppendChar.  Like
+   it, it benefits from Cat's short-leaf merge, so appending short
+   strings one at a time keeps the tree shallow.  r itself if s is
+   empty. *)
+PROCEDURE AppendString*(r: Rope; s: ARRAY OF CHAR): Rope;
+  VAR len: LONGINT;
+BEGIN
+  len := StrLen(s);
+  IF len = 0 THEN RETURN r END;
+  RETURN Cat(r, NewLeaf(s, 0, len))
+END AppendString;
+
+(* The characters of s up to its terminating 0X followed by r:
+   Cat(FromString(s), r).  r itself if s is empty. *)
+PROCEDURE PrependString*(s: ARRAY OF CHAR; r: Rope): Rope;
+  VAR len: LONGINT;
+BEGIN
+  len := StrLen(s);
+  IF len = 0 THEN RETURN r END;
+  RETURN Cat(NewLeaf(s, 0, len), r)
+END PrependString;
+
+(* n in decimal: its digits, with a leading "-" if it is negative, and
+   no blanks or "+".  Any integer type may be passed.  |n| does not
+   exist for MIN(HUGEINT), so a negative n's magnitude is taken as
+   q * 10 + d from m = -(n + 1) = |n| - 1, which always exists: q is m
+   DIV 10 and d is m MOD 10 + 1, carried into q if it reaches 10.  Every
+   DIV and MOD here is of a number >= 0, which matters: voc's floored
+   x DIV y and x MOD y go wrong for x within y - 1 of MIN(HUGEINT). *)
+PROCEDURE FromInt*(n: HUGEINT): Rope;
+  VAR buf: ARRAY 24 OF CHAR; i: LONGINT; q, d: HUGEINT;
+BEGIN
+  IF n < 0 THEN
+    q := -(n + 1);
+    d := q MOD 10 + 1;
+    q := q DIV 10;
+    IF d = 10 THEN d := 0; INC(q) END
+  ELSE
+    d := n MOD 10;
+    q := n DIV 10
+  END;
+  i := LEN(buf);
+  LOOP
+    DEC(i);
+    buf[i] := CHR(ORD("0") + SHORT(d));
+    IF q = 0 THEN EXIT END;
+    d := q MOD 10;
+    q := q DIV 10
+  END;
+  IF n < 0 THEN DEC(i); buf[i] := "-" END;
+  RETURN NewLeaf(buf, i, LEN(buf) - i)
+END FromInt;
+
+(* A new copy of r's characters, followed by a 0X: Length(r) + 1
+   characters in all, so the copy may be passed wherever a
+   0X-terminated string is wanted.  Never NIL: the empty rope gives a
+   one-character array holding 0X.  Unlike ToString, it never cuts r
+   short; but r's own 0X characters, if any, end it early for anything
+   that reads it as a string.  O(Length(r) + depth(r)), by Blit. *)
+PROCEDURE ToChars*(r: Rope): Chars;
+  VAR c: Chars; len: LONGINT;
+BEGIN
+  len := Length(r);
+  NEW(c, AddLen(len, 1));
+  Blit(r, 0, c^, 0, len);
+  c[len] := 0X;
+  RETURN c
+END ToChars;
 
 (* n concatenated copies of r, built with O(log n) concatenations by
    binary doubling.  NIL if r is NIL or n <= 0. *)

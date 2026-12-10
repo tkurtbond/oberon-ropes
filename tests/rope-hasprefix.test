@@ -1,0 +1,8 @@
+# HasPrefix: TRUE.
+program RopeTool
+arg hasprefix
+arg file://x
+arg file://
+status 0
+output
+TRUE

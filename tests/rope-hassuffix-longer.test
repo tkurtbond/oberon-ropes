@@ -1,0 +1,8 @@
+# HasSuffix: a suffix longer than the rope is FALSE.
+program RopeTool
+arg hassuffix
+arg txt
+arg .txt
+status 0
+output
+FALSE

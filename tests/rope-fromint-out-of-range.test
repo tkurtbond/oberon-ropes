@@ -1,0 +1,7 @@
+# fromint refuses a number past MAX(HUGEINT).
+program RopeTool
+arg fromint
+arg 9223372036854775808
+status 1
+output
+Error: not an integer in range: 9223372036854775808

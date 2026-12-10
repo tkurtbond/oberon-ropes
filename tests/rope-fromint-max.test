@@ -1,0 +1,7 @@
+# FromInt: MAX(HUGEINT).
+program RopeTool
+arg fromint
+arg 9223372036854775807
+status 0
+output
+9223372036854775807

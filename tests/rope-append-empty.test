@@ -1,0 +1,8 @@
+# AppendString of an empty string: S unchanged.
+program RopeTool
+arg append
+arg Hello
+arg
+status 0
+output
+Hello

@@ -1,0 +1,8 @@
+# PrependString: the string S, then the rope R.
+program RopeTool
+arg prepend
+arg Hello, 
+arg world
+status 0
+output
+Hello, world

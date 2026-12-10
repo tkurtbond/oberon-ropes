@@ -1222,6 +1222,162 @@ BEGIN
   Check(okSet, "TrimSet, TrimLeftSet, TrimRightSet with another set: 0 to 40 at each end, four tree shapes, agree with a naive scan")
 END CheckTrimShapes;
 
+(* text[0 .. n-1] as tree shape 0 .. 3: left-deep in leaves of 17 and of
+   23, right-deep in leaves of 17, and Balanced. *)
+PROCEDURE Shaped(VAR text: ARRAY OF CHAR; n: LONGINT; shape: INTEGER): Ropes.Rope;
+BEGIN
+  IF shape = 0 THEN RETURN Chunked(text, n, 17)
+  ELSIF shape = 1 THEN RETURN Chunked(text, n, 23)
+  ELSIF shape = 2 THEN RETURN RightDeep(text, n, 17)
+  ELSE RETURN Ropes.Balance(Chunked(text, n, 17))
+  END
+END Shaped;
+
+PROCEDURE CheckAppendString;
+  VAR r, acc: Ropes.Rope; i: INTEGER;
+BEGIN
+  r := Ropes.FromString("ab");
+  Check(StrEq(Ropes.AppendString(r, "cd"), "abcd"), "AppendString");
+  Check(StrEq(Ropes.AppendString(NIL, "cd"), "cd"), "AppendString to NIL");
+  Check((Ropes.AppendString(r, "") = r) & (Ropes.AppendString(NIL, "") = NIL), "AppendString of an empty string returns the rope itself");
+  Check(StrEq(Ropes.PrependString("cd", r), "cdab"), "PrependString");
+  Check(StrEq(Ropes.PrependString("cd", NIL), "cd"), "PrependString to NIL");
+  Check((Ropes.PrependString("", r) = r) & (Ropes.PrependString("", NIL) = NIL), "PrependString of an empty string returns the rope itself");
+  acc := NIL;
+  FOR i := 1 TO 1000 DO acc := Ropes.AppendString(acc, "xyz") END;
+  Check(Ropes.Equal(acc, Ropes.Repeat(Ropes.FromString("xyz"), 1000)) & (Ropes.Depth(acc) < Ropes.MaxDepth),
+    "AppendString 1000 times: the right text, and depth stays below MaxDepth");
+  acc := NIL;
+  FOR i := 1 TO 1000 DO acc := Ropes.PrependString("xyz", acc) END;
+  Check(Ropes.Equal(acc, Ropes.Repeat(Ropes.FromString("xyz"), 1000)) & (Ropes.Depth(acc) < Ropes.MaxDepth),
+    "PrependString 1000 times: the right text, and depth stays below MaxDepth")
+END CheckAppendString;
+
+(* n in decimal, the slow obvious way: s gets the digits of |n| for
+   n > MIN(HUGEINT), with a "-" if negative. *)
+PROCEDURE NaiveInt(n: HUGEINT; VAR s: ARRAY OF CHAR);
+  VAR rev: ARRAY 24 OF CHAR; i, j: INTEGER; neg: BOOLEAN;
+BEGIN
+  neg := n < 0;
+  IF neg THEN n := -n END;
+  i := 0;
+  REPEAT rev[i] := CHR(ORD("0") + SHORT(SHORT(n MOD 10))); INC(i); n := n DIV 10 UNTIL n = 0;
+  j := 0;
+  IF neg THEN s[0] := "-"; j := 1 END;
+  WHILE i > 0 DO DEC(i); s[j] := rev[i]; INC(j) END;
+  s[j] := 0X
+END NaiveInt;
+
+PROCEDURE CheckFromInt;
+  VAR buf: ARRAY 32 OF CHAR; i: LONGINT; p: HUGEINT; ok: BOOLEAN; small: INTEGER;
+BEGIN
+  Check(StrEq(Ropes.FromInt(0), "0"), "FromInt: 0");
+  Check(StrEq(Ropes.FromInt(7), "7") & StrEq(Ropes.FromInt(-7), "-7"), "FromInt: one digit, both signs");
+  Check(StrEq(Ropes.FromInt(MAX(LONGINT)), "2147483647") & StrEq(Ropes.FromInt(MIN(LONGINT)), "-2147483648"),
+    "FromInt: MAX(LONGINT) and MIN(LONGINT)");
+  Check(StrEq(Ropes.FromInt(MAX(HUGEINT)), "9223372036854775807"), "FromInt: MAX(HUGEINT)");
+  Check(StrEq(Ropes.FromInt(MIN(HUGEINT)), "-9223372036854775808"), "FromInt: MIN(HUGEINT)");
+  small := -42; i := 42;
+  Check(StrEq(Ropes.FromInt(small), "-42") & StrEq(Ropes.FromInt(i), "42"), "FromInt: an INTEGER and a LONGINT argument");
+  ok := TRUE;
+  FOR i := -20000 TO 20000 DO
+    NaiveInt(i, buf); ok := ok & StrEq(Ropes.FromInt(i), buf)
+  END;
+  p := 1;
+  WHILE p <= MAX(HUGEINT) DIV 10 DO
+    p := p * 10;
+    NaiveInt(p - 1, buf); ok := ok & StrEq(Ropes.FromInt(p - 1), buf);
+    NaiveInt(p, buf); ok := ok & StrEq(Ropes.FromInt(p), buf);
+    NaiveInt(p + 1, buf); ok := ok & StrEq(Ropes.FromInt(p + 1), buf);
+    NaiveInt(-p - 1, buf); ok := ok & StrEq(Ropes.FromInt(-p - 1), buf);
+    NaiveInt(-p, buf); ok := ok & StrEq(Ropes.FromInt(-p), buf);
+    NaiveInt(1 - p, buf); ok := ok & StrEq(Ropes.FromInt(1 - p), buf)
+  END;
+  Check(ok, "FromInt: -20000 to 20000, and each power of 10 to 10^18 and its neighbours, both signs, agree with a naive formatter")
+END CheckFromInt;
+
+(* Whether pat[0 .. patLen-1] is text[pos .. pos+patLen-1] within
+   text[0 .. n-1]: MatchAt's answer, the slow obvious way. *)
+PROCEDURE NaiveMatch(VAR text: ARRAY OF CHAR; n, pos: LONGINT; VAR pat: ARRAY OF CHAR; patLen: LONGINT): BOOLEAN;
+  VAR k: LONGINT;
+BEGIN
+  IF (pos < 0) OR (pos > n) OR (patLen > n - pos) THEN RETURN FALSE END;
+  FOR k := 0 TO patLen - 1 DO
+    IF text[pos + k] # pat[k] THEN RETURN FALSE END
+  END;
+  RETURN TRUE
+END NaiveMatch;
+
+(* MatchAt, HasPrefix and HasSuffix of a run of "a"s broken by the odd
+   "b" and "c", as four tree shapes, against NaiveMatch: for every
+   pattern that is a slice of the text (start 0 .. n-1, length 0 .. 40),
+   and that slice with its last character changed, at every position
+   from -2 to n + 2. *)
+PROCEDURE CheckMatch;
+  VAR text, pat: ARRAY 128 OF CHAR; r: Ropes.Rope; n, start, len, pos, k: LONGINT; shape: INTEGER;
+      variant: INTEGER; okAt, okPrefix, okSuffix: BOOLEAN;
+BEGIN
+  n := 90;
+  FOR k := 0 TO n - 1 DO
+    IF k MOD 13 = 12 THEN text[k] := "c" ELSIF k MOD 7 = 6 THEN text[k] := "b" ELSE text[k] := "a" END
+  END;
+  text[n] := 0X;
+  okAt := TRUE; okPrefix := TRUE; okSuffix := TRUE;
+  FOR shape := 0 TO 3 DO
+    r := Shaped(text, n, shape);
+    FOR start := 0 TO n - 1 DO
+      FOR len := 0 TO 40 DO
+        IF len <= n - start THEN
+          FOR variant := 0 TO 1 DO
+            FOR k := 0 TO len - 1 DO pat[k] := text[start + k] END;
+            pat[len] := 0X;
+            IF (variant = 1) & (len > 0) THEN
+              IF pat[len - 1] = "a" THEN pat[len - 1] := "b" ELSE pat[len - 1] := "a" END
+            END;
+            FOR pos := -2 TO n + 2 DO
+              IF Ropes.MatchAt(r, pos, pat) # NaiveMatch(text, n, pos, pat, len) THEN okAt := FALSE END
+            END;
+            IF Ropes.HasPrefix(r, pat) # NaiveMatch(text, n, 0, pat, len) THEN okPrefix := FALSE END;
+            IF Ropes.HasSuffix(r, pat) # NaiveMatch(text, n, n - len, pat, len) THEN okSuffix := FALSE END
+          END
+        END
+      END
+    END
+  END;
+  Check(okAt, "MatchAt: every slice of 0 to 40 characters, and each with its last character changed, at every position, four tree shapes, agree with a naive match");
+  Check(okPrefix, "HasPrefix: the same patterns, four tree shapes, agree with a naive match");
+  Check(okSuffix, "HasSuffix: the same patterns, four tree shapes, agree with a naive match");
+  r := Ropes.FromString("abc");
+  Check(Ropes.HasPrefix(r, "") & Ropes.HasSuffix(r, "") & Ropes.HasPrefix(NIL, "") & Ropes.HasSuffix(NIL, ""),
+    "HasPrefix and HasSuffix: the empty string, of a rope and of NIL");
+  Check(~Ropes.HasPrefix(NIL, "a") & ~Ropes.HasSuffix(NIL, "a") & ~Ropes.HasPrefix(r, "abcd") & ~Ropes.HasSuffix(r, "zabc"),
+    "HasPrefix and HasSuffix: a string longer than the rope");
+  Check(Ropes.MatchAt(NIL, 0, "") & ~Ropes.MatchAt(NIL, 1, "") & ~Ropes.MatchAt(NIL, -1, "") & Ropes.MatchAt(r, 3, "")
+        & ~Ropes.MatchAt(r, 4, "") & ~Ropes.MatchAt(r, -1, "a"),
+    "MatchAt: an empty string matches only at 0 .. Length; no clamping")
+END CheckMatch;
+
+PROCEDURE CheckToChars;
+  VAR text: ARRAY 128 OF CHAR; r: Ropes.Rope; c: Ropes.Chars; n, k: LONGINT; shape: INTEGER; ok: BOOLEAN;
+BEGIN
+  c := Ropes.ToChars(NIL);
+  Check((c # NIL) & (LEN(c^) = 1) & (c[0] = 0X), "ToChars of NIL is one 0X");
+  ok := TRUE;
+  FOR n := 1 TO 100 DO
+    FOR k := 0 TO n - 1 DO text[k] := CHR(ORD("A") + k MOD 26) END;
+    IF n > 50 THEN text[n DIV 2] := 0X END;
+    FOR shape := 0 TO 3 DO
+      r := Shaped(text, n, shape);
+      c := Ropes.ToChars(r);
+      ok := ok & (LEN(c^) = n + 1) & (c[n] = 0X);
+      FOR k := 0 TO n - 1 DO ok := ok & (c[k] = text[k]) END
+    END
+  END;
+  Check(ok, "ToChars: lengths 1 to 100, some holding a 0X, four tree shapes: every character, then a 0X");
+  c := Ropes.ToChars(Ropes.FromString("hello"));
+  Check(c^ = "hello", "ToChars: the result is a 0X-terminated string")
+END CheckToChars;
+
 PROCEDURE CheckReplace;
   VAR r: Ropes.Rope;
 BEGIN
@@ -1344,6 +1500,10 @@ BEGIN
   CheckSearchWalk;
   CheckCharSetAndToken;
   CheckTrimShapes;
+  CheckAppendString;
+  CheckFromInt;
+  CheckMatch;
+  CheckToChars;
   CheckReplace;
   CheckTranslate;
   CheckCompareStringAndNoCase;

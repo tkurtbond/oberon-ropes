@@ -96,6 +96,11 @@ documentation.
     (commit `377d6a7`).
   - Use `HUGEINT` (64 bits) for values that need more, as `Hash` does.
   - `MaxDepth = 44` is derived from `LONGINT`'s width.
+- **`x DIV y` and `x MOD y` go wrong for `x` within `y - 1` of
+  `MIN(HUGEINT)`**: `MIN(HUGEINT) DIV 10` comes out positive. The
+  floored divide apparently subtracts `y - 1` first, which wraps. So
+  divide only non-negative numbers near the bottom of the range, as
+  `FromInt` and `RopeTool`'s `ParseHuge` do.
 - **`SET` holds only 0 .. 31 (`MAX(SET)`)**, so a set of characters
   is a record, `CharSet` (`has: ARRAY 256 OF BOOLEAN`), not a `SET`.
 - **`Out` never flushes at program exit.** Output after the last line

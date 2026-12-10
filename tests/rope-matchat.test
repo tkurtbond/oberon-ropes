@@ -1,0 +1,9 @@
+# MatchAt: TRUE in the middle.
+program RopeTool
+arg matchat
+arg hello world
+arg 6
+arg wor
+status 0
+output
+TRUE

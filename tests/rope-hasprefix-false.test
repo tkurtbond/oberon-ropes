@@ -1,0 +1,8 @@
+# HasPrefix: FALSE at the last character.
+program RopeTool
+arg hasprefix
+arg file://x
+arg file:/x
+status 0
+output
+FALSE

@@ -1,0 +1,8 @@
+# AppendString: S followed by T.
+program RopeTool
+arg append
+arg Hello, 
+arg world
+status 0
+output
+Hello, world

@@ -26,7 +26,9 @@ VAR
   iterateParser, iteratorParser, linesParser, readFileParser, blitParser,
   replaceParser, replaceCharParser, countParser, countSetParser, indexSetParser, rIndexSetParser,
   nonBlankParser, rNonBlankParser, findTokenParser, translateParser, cmpNoCaseParser,
-  hashParser, hashNoCaseParser, findNoCaseParser, countNoCaseParser: ArgParser.Parser;
+  hashParser, hashNoCaseParser, findNoCaseParser, countNoCaseParser,
+  appendParser, prependParser, fromIntParser, hasPrefixParser, hasSuffixParser, matchAtParser,
+  toCharsParser: ArgParser.Parser;
 
   catCount: INTEGER; catA: Ropes.Rope;
   subCount: INTEGER; subS: Ropes.Rope; subStart: LONGINT;
@@ -55,6 +57,8 @@ VAR
   indexSetCount: INTEGER; indexSetS: Ropes.Rope; indexSetSet: Ropes.CharSet;
   rIndexSetCount: INTEGER; rIndexSetS: Ropes.Rope; rIndexSetSet: Ropes.CharSet;
   trimSetCount: INTEGER; trimSetS: Ropes.Rope; trimSetSet: Ropes.CharSet;
+  stringCount: INTEGER; stringS: Ropes.Rope; stringPos: LONGINT;
+  prependS: ArgParser.String;
   nonBlankCount: INTEGER; nonBlankS: Ropes.Rope;
   rNonBlankCount: INTEGER; rNonBlankS: Ropes.Rope;
   findTokenCount: INTEGER; findTokenS: Ropes.Rope; findTokenSet: Ropes.CharSet;
@@ -825,10 +829,124 @@ BEGIN
   RETURN TRUE
 END CountNoCaseArgHandler;
 
+(* --- append S T / prepend S R / hasprefix S P / hassuffix S P /
+       matchat S POS P --- *)
+
+PROCEDURE WriteBool(b: BOOLEAN);
+BEGIN
+  IF b THEN Out.String("TRUE") ELSE Out.String("FALSE") END;
+  Out.Ln
+END WriteBool;
+
+(* Takes the first argument as a rope (or, for prepend, keeps it as
+   the string), then, for matchat only, a position, then the last
+   argument, and does what kind says: "a" append, "p" prepend, "<"
+   hasprefix, ">" hassuffix, "@" matchat. *)
+PROCEDURE StringArg(kind: CHAR; VAR arg: ARRAY OF CHAR);
+BEGIN
+  IF stringCount = 0 THEN
+    stringS := Ropes.FromString(arg)
+  ELSIF (stringCount = 1) & (kind = "@") THEN
+    stringPos := ParseInt(arg)
+  ELSIF (stringCount = 1) OR (stringCount = 2) & (kind = "@") THEN
+    IF kind = "a" THEN Ropes.Write(Ropes.AppendString(stringS, arg)); Out.Ln
+    ELSIF kind = "p" THEN Ropes.Write(Ropes.Cat(stringS, Ropes.FromString(arg))); Out.Ln
+    ELSIF kind = "<" THEN WriteBool(Ropes.HasPrefix(stringS, arg))
+    ELSIF kind = ">" THEN WriteBool(Ropes.HasSuffix(stringS, arg))
+    ELSE WriteBool(Ropes.MatchAt(stringS, stringPos, arg))
+    END
+  END;
+  INC(stringCount)
+END StringArg;
+
+PROCEDURE AppendArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg("a", arg); RETURN TRUE
+END AppendArgHandler;
+
+(* prepend S R prints PrependString(S, R): R is a rope, so it is the
+   second argument that is made into one. *)
+PROCEDURE PrependArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  IF stringCount = 0 THEN
+    COPY(arg, prependS)
+  ELSIF stringCount = 1 THEN
+    Ropes.Write(Ropes.PrependString(prependS, Ropes.FromString(arg))); Out.Ln
+  END;
+  INC(stringCount);
+  RETURN TRUE
+END PrependArgHandler;
+
+PROCEDURE HasPrefixArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg("<", arg); RETURN TRUE
+END HasPrefixArgHandler;
+
+PROCEDURE HasSuffixArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg(">", arg); RETURN TRUE
+END HasSuffixArgHandler;
+
+PROCEDURE MatchAtArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  StringArg("@", arg); RETURN TRUE
+END MatchAtArgHandler;
+
+(* --- fromint N --- *)
+
+(* s as a HUGEINT: an optional "-", then decimal digits, nothing else.
+   HALTs if it is not one or is out of range.  Accumulates negatively,
+   so MIN(HUGEINT) parses, and checks each step against constants
+   rather than a DIV of a negative number, which voc gets wrong near
+   MIN(HUGEINT). *)
+PROCEDURE ParseHuge(VAR s: ARRAY OF CHAR): HUGEINT;
+  VAR i: LONGINT; x, d, limit: HUGEINT; neg, ok: BOOLEAN;
+BEGIN
+  limit := MAX(HUGEINT) DIV 10;
+  i := 0; x := 0;
+  neg := s[0] = "-";
+  IF neg THEN i := 1 END;
+  ok := (i < LEN(s)) & (s[i] >= "0") & (s[i] <= "9");
+  WHILE ok & (i < LEN(s)) & (s[i] # 0X) DO
+    IF (s[i] < "0") OR (s[i] > "9") THEN
+      ok := FALSE
+    ELSE
+      d := ORD(s[i]) - ORD("0");
+      IF (x < -limit) OR (x = -limit) & (d > 8) THEN ok := FALSE
+      ELSE x := x * 10 - d
+      END;
+      INC(i)
+    END
+  END;
+  IF ok & ~neg & (x = MIN(HUGEINT)) THEN ok := FALSE END;
+  IF ~ok THEN
+    Out.String("Error: not an integer in range: "); Out.String(s); Out.Ln;
+    HALT(1)
+  END;
+  IF neg THEN RETURN x END;
+  RETURN -x
+END ParseHuge;
+
+PROCEDURE FromIntArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+BEGIN
+  Ropes.Write(Ropes.FromInt(ParseHuge(arg))); Out.Ln;
+  RETURN TRUE
+END FromIntArgHandler;
+
+(* --- tochars S --- *)
+
+PROCEDURE ToCharsArgHandler*(startIdx: INTEGER; VAR arg: ARRAY OF CHAR): BOOLEAN;
+  VAR c: Ropes.Chars;
+BEGIN
+  c := Ropes.ToChars(Ropes.FromString(arg));
+  Out.Int(LEN(c^), 0); Out.String(" "); Out.String(c^); Out.Ln;
+  RETURN TRUE
+END ToCharsArgHandler;
+
 BEGIN
   catCount := 0;
   replaceCount := 0; replaceCharCount := 0; countCount := 0; countSetCount := 0;
-  indexSetCount := 0; rIndexSetCount := 0; trimSetCount := 0; nonBlankCount := 0; rNonBlankCount := 0;
+  indexSetCount := 0; rIndexSetCount := 0; trimSetCount := 0; stringCount := 0; nonBlankCount := 0; rNonBlankCount := 0;
   findTokenCount := 0; translateCount := 0; cmpNoCaseCount := 0; findNoCaseCount := 0; countNoCaseCount := 0;
   subCount := 0;
   fetchCount := 0;
@@ -933,6 +1051,15 @@ BEGIN
   countNoCaseParser := ArgParser.NewParser(
     "countnocase S PATTERN  Print the number of non-overlapping occurrences of PATTERN in S, ignoring ASCII case.",
     CountNoCaseArgHandler);
+  appendParser := ArgParser.NewParser("append S T  Print S followed by T, via AppendString.", AppendArgHandler);
+  prependParser := ArgParser.NewParser("prepend S R  Print S followed by R, via PrependString.", PrependArgHandler);
+  fromIntParser := ArgParser.NewParser("fromint N  Print the 64-bit integer N in decimal, via FromInt.", FromIntArgHandler);
+  hasPrefixParser := ArgParser.NewParser("hasprefix S P  Print TRUE or FALSE: whether S begins with P.", HasPrefixArgHandler);
+  hasSuffixParser := ArgParser.NewParser("hassuffix S P  Print TRUE or FALSE: whether S ends with P.", HasSuffixArgHandler);
+  matchAtParser := ArgParser.NewParser("matchat S POS P  Print TRUE or FALSE: whether P occurs in S at POS.", MatchAtArgHandler);
+  toCharsParser := ArgParser.NewParser(
+    "tochars S  Print the length of ToChars(S), which counts the 0X it ends with, a space, and its characters.",
+    ToCharsArgHandler);
 
   parser := ArgParser.NewParser("ropetool [options] command arguments...", TopArgHandler);
   parser.AddOption(ArgParser.MakeOption("h", "help", "Display help message and exit.", DoHelp));
@@ -987,6 +1114,13 @@ BEGIN
   parser.AddCommand(ArgParser.MakeCommand("hashnocase", hashNoCaseParser));
   parser.AddCommand(ArgParser.MakeCommand("findnocase", findNoCaseParser));
   parser.AddCommand(ArgParser.MakeCommand("countnocase", countNoCaseParser));
+  parser.AddCommand(ArgParser.MakeCommand("append", appendParser));
+  parser.AddCommand(ArgParser.MakeCommand("prepend", prependParser));
+  parser.AddCommand(ArgParser.MakeCommand("fromint", fromIntParser));
+  parser.AddCommand(ArgParser.MakeCommand("hasprefix", hasPrefixParser));
+  parser.AddCommand(ArgParser.MakeCommand("hassuffix", hasSuffixParser));
+  parser.AddCommand(ArgParser.MakeCommand("matchat", matchAtParser));
+  parser.AddCommand(ArgParser.MakeCommand("tochars", toCharsParser));
 
   parser.ParseArguments(1)
 END RopeTool.

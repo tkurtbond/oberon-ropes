@@ -10,7 +10,9 @@
 # FindToken, Count, Replace/ReplaceChar, Translate, mapped search,
 # CompareString, case-insensitive comparison and Hash -- and
 # FromChars/FromSubchars, which take a buffer by reference -- and
-# TrimSet/TrimLeftSet/TrimRightSet with the Whitespace set.
+# TrimSet/TrimLeftSet/TrimRightSet with the Whitespace set -- and
+# AppendString/PrependString, FromInt, MatchAt/HasPrefix/HasSuffix
+# and ToChars.
 program RopeTest
 status 0
 output
@@ -246,6 +248,30 @@ ok - FindToken: a negative from is treated as 0
 ok - Trim, TrimLeft, TrimRight and the Set forms: 0 to 40 at each end, four tree shapes, agree with a naive scan
 ok - Trim, TrimLeft, TrimRight and the Set forms: all-whitespace ropes trim to NIL, four tree shapes
 ok - TrimSet, TrimLeftSet, TrimRightSet with another set: 0 to 40 at each end, four tree shapes, agree with a naive scan
+ok - AppendString
+ok - AppendString to NIL
+ok - AppendString of an empty string returns the rope itself
+ok - PrependString
+ok - PrependString to NIL
+ok - PrependString of an empty string returns the rope itself
+ok - AppendString 1000 times: the right text, and depth stays below MaxDepth
+ok - PrependString 1000 times: the right text, and depth stays below MaxDepth
+ok - FromInt: 0
+ok - FromInt: one digit, both signs
+ok - FromInt: MAX(LONGINT) and MIN(LONGINT)
+ok - FromInt: MAX(HUGEINT)
+ok - FromInt: MIN(HUGEINT)
+ok - FromInt: an INTEGER and a LONGINT argument
+ok - FromInt: -20000 to 20000, and each power of 10 to 10^18 and its neighbours, both signs, agree with a naive formatter
+ok - MatchAt: every slice of 0 to 40 characters, and each with its last character changed, at every position, four tree shapes, agree with a naive match
+ok - HasPrefix: the same patterns, four tree shapes, agree with a naive match
+ok - HasSuffix: the same patterns, four tree shapes, agree with a naive match
+ok - HasPrefix and HasSuffix: the empty string, of a rope and of NIL
+ok - HasPrefix and HasSuffix: a string longer than the rope
+ok - MatchAt: an empty string matches only at 0 .. Length; no clamping
+ok - ToChars of NIL is one 0X
+ok - ToChars: lengths 1 to 100, some holding a 0X, four tree shapes: every character, then a 0X
+ok - ToChars: the result is a 0X-terminated string
 ok - Replace: a slice across the leaf boundary
 ok - Replace: len 0 inserts
 ok - Replace: len past the end is clamped
@@ -271,4 +297,4 @@ ok - Hash: distinguishes case
 ok - HashNoCase: the same for any case
 ok - Hash of NIL is 0
 
-256/256 tests passed.
+280/280 tests passed.

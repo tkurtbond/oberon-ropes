@@ -160,3 +160,24 @@ findnocase S PATTERN FROM  Print the index of PATTERN in S at or after FROM, ign
 
 countnocase S PATTERN  Print the number of non-overlapping occurrences of PATTERN in S, ignoring ASCII case.
 
+
+append S T  Print S followed by T, via AppendString.
+
+
+prepend S R  Print S followed by R, via PrependString.
+
+
+fromint N  Print the 64-bit integer N in decimal, via FromInt.
+
+
+hasprefix S P  Print TRUE or FALSE: whether S begins with P.
+
+
+hassuffix S P  Print TRUE or FALSE: whether S ends with P.
+
+
+matchat S POS P  Print TRUE or FALSE: whether P occurs in S at POS.
+
+
+tochars S  Print the length of ToChars(S), which counts the 0X it ends with, a space, and its characters.
+

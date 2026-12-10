@@ -1,0 +1,8 @@
+# FromInt: MIN(HUGEINT), whose magnitude has no HUGEINT.
+program RopeTool
+arg fromint
+arg --
+arg -9223372036854775808
+status 0
+output
+-9223372036854775808

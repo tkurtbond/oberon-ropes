@@ -1,0 +1,7 @@
+# ToChars of the empty rope: one 0X.
+program RopeTool
+arg tochars
+arg
+status 0
+output
+1 

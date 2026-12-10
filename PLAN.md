@@ -119,6 +119,11 @@ port (`~/Repos/Ada/Ropes`), note it in that port's `PLAN.md` too.
 
 #### Phase E1.2: The four most valuable additions
 
+Done. All four are in `Ropes.Mod`, with `PrependString` and `MatchAt`
+too, and `RopeTool` has `append`, `prepend`, `fromint`, `hasprefix`,
+`hassuffix`, `matchat` and `tochars`. The `PicParser.Mod:1376` fix
+waits for Phase E1.4, since no caller moves before then.
+
 ##### E1.2a. `AppendString*(r: Rope; s: ARRAY OF CHAR): Rope`
 
 `Cat(r, FromString(s))`, and the string counterpart of `AppendChar`.

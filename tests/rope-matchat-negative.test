@@ -1,0 +1,10 @@
+# MatchAt: a negative position is not clamped, so FALSE even for an empty string.
+program RopeTool
+arg matchat
+arg hello
+arg --
+arg -1
+arg
+status 0
+output
+FALSE

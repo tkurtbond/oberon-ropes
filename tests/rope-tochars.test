@@ -1,0 +1,7 @@
+# ToChars: 5 characters and a 0X.
+program RopeTool
+arg tochars
+arg hello
+status 0
+output
+6 hello

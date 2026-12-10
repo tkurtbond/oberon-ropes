@@ -1,0 +1,8 @@
+# HasSuffix: TRUE.
+program RopeTool
+arg hassuffix
+arg notes.txt
+arg .txt
+status 0
+output
+TRUE

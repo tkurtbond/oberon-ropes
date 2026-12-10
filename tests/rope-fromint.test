@@ -1,0 +1,7 @@
+# FromInt: a positive number.
+program RopeTool
+arg fromint
+arg 1234567
+status 0
+output
+1234567
