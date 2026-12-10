@@ -393,10 +393,35 @@ Progress. Each repo's own PLAN.md records the details:
 - **Rope-keyed hash table.** `PicTables.Mod` has nothing specific to
   pic in it, and podoc defines `Bucket(Hash(key) MOD Size)` six times.
   Move it to a sibling module, `RopeTables`, rather than into Ropes.
-- **UTF-8 / Latin-1 case mapping.** It exists 6 times in podoc (the
-  rope → buffer → Utf8Strings → rope pattern) and as Latin-1 folding
-  in OVA and BESM2. That would be a `RopesUtf8` module, keeping Ropes
-  ASCII-only.
+- **UTF-8 case mapping: `RopesUtf8`, beside Ropes** (decided by the
+  user, 2026-12-10). It exists 6 times in podoc (the rope → buffer →
+  Utf8Strings → rope pattern) and as Latin-1 folding in OVA and BESM2,
+  which garbles UTF-8 (ova_fmt's `PLAN.md`, §9 item 11).
+  - `RopesUtf8.Mod` goes in this repo, and Ropes stays ASCII-only.
+    It wraps pounicode, which is poc-only: it uses poc's structured
+    constants for its tables, its read-only parameters and
+    `SYSTEM.INT32` (pounicode's design §9). So `RopesUtf8` is poc-only
+    too. Only `pocGNUmakefile` builds it, as a second library,
+    `ropesutf8`, so the `ropes` library and the voc build don't depend
+    on pounicode.
+  - Its operations are `Lower`, `Upper` and `Fold` (rope to rope),
+    and `CompareFold` and `EqualFold`. They use simple mapping, one
+    code point to one, through pounicode's `Unicode.ToLower`,
+    `ToUpper` and `Fold` (the user, 2026-12-10, ova_fmt's question 1),
+    so the result has as many characters as the input. ova_fmt_po's
+    comparisons lower rather than fold, to match Ada's `To_Lower`.
+    Full mapping with a language, as `Utf8Strings` has, can be added
+    later if podoc needs it.
+  - It decodes across leaf boundaries, since a multi-byte character
+    can be split between two leaves. Walk the leaves, carrying a
+    partial sequence over, rather than calling `ToChars`, which
+    copies the whole rope. Invalid bytes pass through unchanged
+    (the user, 2026-12-10, ova_fmt's question 2).
+  - Checks: a naive oracle (`ToChars`, then a per-code-point loop
+    over `Utf8` and `Unicode`), with ropes
+    split inside every multi-byte character, on several tree shapes.
+    RopeTool can't run them, because it's built with voc too, so a
+    poc-only test program runs from `pocGNUmakefile`'s `test-poc`.
 - **Percent encoding/decoding and `Unescape`**, from the Viewer
   modules in both cg_po repos. Low priority. A companion module at
   most.
