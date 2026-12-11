@@ -26,15 +26,21 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
 ```
 
 - The `GNUmakefile` builds a library module with `voc -f -s` and a
-  program with `voc -f -m`.
-- A new module that a program imports needs a `Program: Module.o` line
-  in the `GNUmakefile`, as `RopeTool RopeTest: Ropes.o` does.
-- A new program goes in `PROGRAMS` and in `.gitignore`.
+  program with `voc -f -m`, in `voc-build/`, where it symlinks the
+  sources. voc has no option for where its output goes, so all of it,
+  each module's `.sym`, `.c`, `.h` and `.o` and the programs, lands
+  there and not beside the sources. `tests/run-tests.sh` runs the
+  programs from `voc-build/` unless `BINDIR` says otherwise.
+- A new module that a program imports needs a
+  `$(BUILDDIR)/Program: $(BUILDDIR)/Module.o` line in the
+  `GNUmakefile`, as RopeTool's and RopeTest's line for `Ropes.o` has.
+- A new program goes in `PROGRAMS`. `.gitignore` already ignores
+  `voc-build/` and `poc-build/`.
 - **Shared modules such as `ArgParser.Mod` and `Err.Mod` are not in
   this repo.** The `GNUmakefile` finds them through `vpath` in
   `VOC_OBERON_MODULES`, a colon-separated list of directories (default
-  `/usr/local/sw/versions/oberon/voc/include`), and voc builds their
-  `.sym`, `.c`, `.h` and `.o` here, `Err` before `ArgParser`. If one
+  `/usr/local/sw/versions/oberon/voc/include`), symlinks them into
+  `voc-build/`, and voc builds them there, `Err` before `ArgParser`. If one
   is missing, make stops and says so. Both are in their own repo,
   `~/Repos/Oberon/ArgParser`; change them there, run `make test` and
   `make install` there, then rebuild and test the repos that use them,
@@ -47,12 +53,13 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
 - **`make uninstall` removes only `Ropes.Mod`** from the first
   directory in `VOC_OBERON_MODULES`, and succeeds if it is already gone.
   Like `make clean` and `make install`, it doesn't need ArgParser.
-  `make clean` never touches `VOC_OBERON_MODULES`: it removes only the
-  build files here, including `ArgParser`'s and `Err`'s.
+  `make clean` never touches `VOC_OBERON_MODULES`: it removes only
+  `voc-build/`, which holds `ArgParser`'s and `Err`'s build files too.
 - **`pocGNUmakefile` builds the programs with the installed poc**
   (`POC` for another) in `poc-build/`, where the sources are
-  symlinked, so poc's own symbol files don't overwrite voc's and poc
-  doesn't take voc's generated `.c` files for modules' C parts. poc
+  symlinked, as voc's are in `voc-build/`. Keeping the two apart
+  stops poc's symbol files from overwriting voc's, and stops poc from
+  taking voc's generated `.c` files for modules' C parts. poc
   takes `Files`, `In`, `Out` and `Err` from its runtime library. It
   takes ArgParser from the poc library `argparser`, in `POCLIBDIR`
   (default `$(PREFIX)/lib/poc`, with `PREFIX` default `~/.local`),

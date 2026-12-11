@@ -33,10 +33,10 @@ own repo,
 where `make install` installs it, so it isn't here: the `GNUmakefile`
 finds it in `VOC_OBERON_MODULES`, a colon-separated list of directories
 (default `/usr/local/sw/versions/oberon/voc/include`), and
-builds it here along with the programs.
+builds it along with the programs in `voc-build/`.
 
 ```sh
-make                 # build RopeTool and RopeTest with voc
+make                 # build RopeTool and RopeTest with voc, in voc-build/
 make test            # build, then run the fixtures in tests/
 make install         # copy Ropes.Mod to VOC_OBERON_MODULES, for other repos
 make uninstall       # remove it from VOC_OBERON_MODULES

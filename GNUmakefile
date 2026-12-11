@@ -2,11 +2,18 @@ VOC=voc
 VOCFLAGS=-f
 VOCMAIN=-m
 
+# voc builds in voc-build/, where the sources it needs are symlinked: voc
+# has no option for where its output goes, and writes each module's .sym,
+# .c, .h and .o, and the programs, in the directory it runs in.  Keeping
+# them out of the sources keeps them apart from poc's, in poc-build/ (see
+# pocGNUmakefile).
+BUILDDIR = voc-build
+
 # Modules shared between repos, such as ArgParser.Mod, are in the
 # directories in VOC_OBERON_MODULES (separated by colons), not here.  make
-# finds them through vpath, and voc writes their .sym, .c, .h and .o files
-# here, next to the programs that import them.  A .Mod here overrides one
-# there.
+# finds them through vpath and symlinks them into voc-build/ too, so voc
+# builds them there, next to the programs that import them.  A .Mod here
+# overrides one there.
 VOC_OBERON_MODULES ?= /usr/local/sw/versions/oberon/voc/include/
 vpath %.Mod $(VOC_OBERON_MODULES)
 
@@ -27,37 +34,46 @@ PROGRAMS=RopeTool RopeTest
 
 .PHONY: all clean test test-verbose install uninstall
 
-all: $(PROGRAMS)
+# Keep the symlinks to the sources instead of deleting them as intermediates.
+.SECONDARY:
+
+all: $(addprefix $(BUILDDIR)/,$(PROGRAMS))
+
+$(BUILDDIR):
+	mkdir -p $@
+
+$(BUILDDIR)/%.Mod: %.Mod | $(BUILDDIR)
+	ln -sf $(abspath $<) $@
 
 # RopeTool imports ArgParser, so it needs its symbol file (built along with
 # ArgParser.o) and is rebuilt when it changes.
-RopeTool: ArgParser.o
+$(BUILDDIR)/RopeTool: $(BUILDDIR)/ArgParser.o
 
 # ArgParser writes its errors to standard error with Err.
-ArgParser.o: Err.o
+$(BUILDDIR)/ArgParser.o: $(BUILDDIR)/Err.o
 
 # RopeTool and RopeTest both import Ropes, so they need its symbol file too.
-RopeTool RopeTest: Ropes.o
+$(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest: $(BUILDDIR)/Ropes.o
 
 
-%: %.Mod
-	$(VOC) $(VOCFLAGS) $(VOCMAIN) $<
+$(BUILDDIR)/%: $(BUILDDIR)/%.Mod
+	cd $(BUILDDIR) && $(VOC) $(VOCFLAGS) $(VOCMAIN) $*.Mod
 
-%.o : %.Mod
-	$(VOC) $(VOCFLAGS) -s $<
+$(BUILDDIR)/%.o: $(BUILDDIR)/%.Mod
+	cd $(BUILDDIR) && $(VOC) $(VOCFLAGS) -s $*.Mod
 
 
 # Run the fixtures in tests/ against the programs and report how
 # many passed and failed.  See tests/run-tests.sh for the fixture format.
 test: all
-	./tests/run-tests.sh
+	BINDIR=$(BUILDDIR) ./tests/run-tests.sh
 
 # Like test, but announces each test and its outcome as it goes.
 test-verbose: all
-	./tests/run-tests.sh -v
+	BINDIR=$(BUILDDIR) ./tests/run-tests.sh -v
 
 # Install only a module that compiles.
-install: $(MODULES:.Mod=.o)
+install: $(addprefix $(BUILDDIR)/,$(MODULES:.Mod=.o))
 	install -d $(INSTALLDIR)
 	install -m 644 $(MODULES) $(INSTALLDIR)
 
@@ -66,5 +82,4 @@ uninstall:
 	rm -f $(addprefix $(INSTALLDIR)/,$(MODULES))
 
 clean:
-	-rm -fv $(PROGRAMS) *.c *.h *.o *.sym
-	-rm -rfv *.dSYM
+	-rm -rfv $(BUILDDIR)

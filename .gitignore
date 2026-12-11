@@ -1,7 +1,2 @@
-*.h
-*.c
-*.o
-*.sym
-/RopeTool
-/RopeTest
+/voc-build/
 /poc-build/
