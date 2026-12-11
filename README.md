@@ -15,6 +15,16 @@ given as strings.
 are added (`ClearList`, `AppendPiece`), for a program that collects
 pieces and then joins (`JoinList`) or sorts (`SortList`) them.
 
+`RopeTables.Mod` is a hash table keyed by ropes, for symbol tables and
+the like. Callers extend its `EntryDesc` for their entries. A table
+keeps its entries in the order they went in (`First`, `Next`), and may
+have a parent, for nested scopes: `Find` looks only in the table
+itself, `Lookup` in its parents too. `Put` replaces a key's entry,
+while `Add` shadows it until the new one is taken out again
+(`Delete`, `Remove`), and `Clear` empties the table. It grows through
+prime bucket counts. `RopeTablesTest.Mod` is its self-test, against a
+naive oracle, and the poc library `ropes` holds it with `Ropes`.
+
 `RopesUtf8.Mod` maps a rope's case as UTF-8 (`Lower`, `Upper`, `Fold`,
 `CompareFold`, `EqualFold`), with simple Unicode case mapping from
 [pounicode](https://github.com/tkurtbond/pounicode)'s tables, and in
@@ -41,10 +51,10 @@ finds it in `VOC_OBERON_MODULES`, a colon-separated list of directories
 builds it along with the programs in `voc-build/`.
 
 ```sh
-make                 # build RopeTool and RopeTest with voc, in voc-build/
+make                 # build RopeTool, RopeTest and RopeTablesTest with voc, in voc-build/
 make test            # build, then run the fixtures in tests/
-make install         # copy Ropes.Mod to VOC_OBERON_MODULES, for other repos
-make uninstall       # remove it from VOC_OBERON_MODULES
+make install         # copy Ropes.Mod and RopeTables.Mod to VOC_OBERON_MODULES, for other repos
+make uninstall       # remove them from VOC_OBERON_MODULES
 make -f pocGNUmakefile           # build them with poc instead, in poc-build/
 make -f pocGNUmakefile test-poc  # build with poc, then run the fixtures
 make -f pocGNUmakefile install   # build the poc libraries ropes and ropesutf8 into POCLIBDIR, ~/.local/lib/poc

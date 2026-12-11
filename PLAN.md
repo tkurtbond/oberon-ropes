@@ -630,7 +630,8 @@ Each repo's tests pass after its change:
 
 ### Enhancement E3: `RopeTables`, a hash table keyed by ropes
 
-Not started. Planned in E1 ("Not for Ropes") as a module beside Ropes,
+Built 2026-12-11 (see "E3 As built"); the migration of mppic and podoc
+is next. Planned in E1 ("Not for Ropes") as a module beside Ropes,
 not part of it.
 
 - Start from mppic's `PicTables.Mod` (165 lines), which has nothing
@@ -658,6 +659,59 @@ not part of it.
   chains.
 - Then migrate mppic, so that `PicTables` goes or becomes a thin
   wrapper, and podoc's tables, one repo at a time, as in E1.4.
+
+#### E3 As built
+
+`RopeTables.Mod`, with `RopeTablesTest.Mod` and the fixture
+`ropetables-selftest.test` (37 checks), in the `GNUmakefile` (built,
+installed and uninstalled with `Ropes.Mod`) and in the poc library
+`ropes`. It passes under voc, and under poc with `-O2` and `-OC`.
+
+- **From `PicTables`**: `New(parent)`, `Find`, `Lookup`, `Put`,
+  `Delete(t, key): BOOLEAN`, `First`, `Next`, and the read-only
+  `parent` and `count`. An entry is in at most one table, and `Put`
+  and `Add` assert that, with code 1, Ropes' code for misuse
+  (`PicTables` used 101, which is in mppic's range).
+- **Prime bucket counts.** A table starts with 13 buckets and moves,
+  above three quarters full, to the next of the largest primes below
+  each power of two (31, 61, 127, ... 1073741789), since `Ropes.Hash`
+  modulo a power of two crowds numbered keys: fig1 .. fig4000 took 2.6
+  to 3.6 probes a lookup with a power of two, 1.1 to 1.5 with a prime,
+  and primes were no worse on the other key sets measured.
+  `BucketCount(t)` says how many it has.
+- **Added for podoc**, from its tables:
+  - `Add(t, key, e)` shadows: `e` becomes the visible entry, the one
+    `Find` sees, and the old one is visible again once `e` leaves.
+    `PdMarkdown`'s tables and `PdOrgInline`'s notes work this way, and
+    `PdMarkdown` rolls a speculative parse back by removing exactly what
+    it added.
+  - `Remove(e)` takes a given entry out of its table, for that
+    rollback; `Delete` takes out a key's visible entry.
+  - `Clear(t)` empties a table and gives it 13 buckets again, for the
+    tables podoc clears for each document (`PdMdWriter`, `PdOrg`).
+  - `Find` of a NIL table gives NIL, as podoc's lazily made tables
+    expect.
+  - `Owner(e)`, the table an entry is in, or NIL.
+- **Changed from `PicTables`**: `Put`'s replaced entry keeps its `Next`,
+  as a deleted one does, so a loop over `First` and `Next` may replace
+  the entry it is at too. Growing keeps each chain's order, so a
+  shadowing entry stays ahead of the ones it shadows.
+- **Not added**: lookup without regard to case, or by part of a rope:
+  none of podoc's tables needs it. Nor a queue: `PdRst`'s notes table
+  finds a key's first definition, not its last, and uses up the
+  auto-numbered ones (`*`, `#`) in turn. Its entry for a key can hold
+  that queue itself.
+- **Tests**: the oracle is an array of the entries in order and a rank
+  for each, the highest rank among a key's entries being the visible
+  one. Random mixes of `Put`, `Add`, `Delete` and `Remove` over 1, 50
+  and 3000 keys; 5000 keys through nine growths, then shadowed through
+  a tenth; one key added 40 times; replacement in place; removal and
+  deletion during iteration; `Clear`; `Lookup` through three tables
+  against linear searches. Planted bugs, each caught: growth reversing
+  chains, no growth, power-of-two sizes, `Put` or `Remove` dropping
+  `Next`, `Put` losing the chain or counting a replacement, `Lookup`
+  ignoring parents, `Clear` keeping owners or size, `Find` of a NIL
+  table.
 
 ## Bug Fixes
 

@@ -56,12 +56,12 @@ VARIANTS := $(MODELS) $(addsuffix -g,$(MODELS))
 unexport POC_LIBRARY_PATH
 
 LIBRARY = ropes
-MODULES = Ropes
+MODULES = Ropes RopeTables
 UTF8LIBRARY = ropesutf8
 UTF8MODULES = RopesUtf8
 BUILDDIR = poc-build
 LIBDIR = $(BUILDDIR)/lib
-PROGRAMS = RopeTool RopeTest RopesUtf8Test
+PROGRAMS = RopeTool RopeTest RopeTablesTest RopesUtf8Test
 
 UCD ?= /usr/share/unicode/ucd
 UTF8_CASE_CHECK ?= $(HOME)/Repos/RPG/Tools/ova_fmt/obj/test/utf8_case_check
@@ -111,13 +111,13 @@ $(LIBDIR)/$(UTF8LIBRARY)-%.stamp: $(UTF8MODULES:%=$(BUILDDIR)/%.Mod) $(LIBDIR)/$
 	  -output-dir lib -library $(UTF8LIBRARY) $(UTF8MODULES:%=%.Mod)
 	touch $@
 
-# RopeTool imports ArgParser and Ropes, RopeTest Ropes, RopesUtf8Test
-# Ropes, RopesUtf8 and pounicode.
+# RopeTool imports ArgParser and Ropes, RopeTest Ropes, RopeTablesTest
+# Ropes and RopeTables, RopesUtf8Test Ropes, RopesUtf8 and pounicode.
 $(BUILDDIR)/RopeTool: LIBPATH = -library-path lib -library-path $(abspath $(POCLIBDIR))
-$(BUILDDIR)/RopeTest: LIBPATH = -library-path lib
+$(BUILDDIR)/RopeTest $(BUILDDIR)/RopeTablesTest: LIBPATH = -library-path lib
 $(BUILDDIR)/RopeTool: $(wildcard $(POCLIBDIR)/*/O2/argparser.library)
 $(BUILDDIR)/RopesUtf8Test: LIBPATH = -library-path lib -library-path $(abspath $(POCLIBDIR))
-$(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest: $(LIBDIR)/$(LIBRARY)-O2.stamp
+$(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest $(BUILDDIR)/RopeTablesTest: $(LIBDIR)/$(LIBRARY)-O2.stamp
 $(BUILDDIR)/RopesUtf8Test: $(LIBDIR)/$(UTF8LIBRARY)-O2.stamp
 
 $(BUILDDIR)/%: $(BUILDDIR)/%.Mod

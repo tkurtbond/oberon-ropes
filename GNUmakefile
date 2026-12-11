@@ -16,10 +16,10 @@ BUILDDIR = voc-build
 VOC_OBERON_MODULES ?= /usr/local/sw/versions/oberon/voc/include/
 vpath %.Mod $(VOC_OBERON_MODULES)
 
-# make install copies Ropes.Mod to the first directory in VOC_OBERON_MODULES, so
-# other repos can use it the same way.
+# make install copies Ropes.Mod and RopeTables.Mod to the first directory in
+# VOC_OBERON_MODULES, so other repos can use them the same way.
 INSTALLDIR = $(firstword $(subst :, ,$(VOC_OBERON_MODULES)))
-MODULES = Ropes.Mod
+MODULES = Ropes.Mod RopeTables.Mod
 
 # Only the programs need ArgParser, and Err, which ArgParser uses and the
 # ArgParser repo installs with it, so clean, install and uninstall don't
@@ -29,7 +29,7 @@ ifneq ($(if $(MAKECMDGOALS),$(filter-out clean install uninstall,$(MAKECMDGOALS)
 $(foreach m,$(SHARED_MODULES),$(if $(wildcard $(addsuffix /$(m),$(subst :, ,$(VOC_OBERON_MODULES)))),,$(error $(m) is not in VOC_OBERON_MODULES ($(VOC_OBERON_MODULES)); run make install in ~/Repos/Oberon/ArgParser)))
 endif
 
-PROGRAMS=RopeTool RopeTest
+PROGRAMS=RopeTool RopeTest RopeTablesTest
 
 .PHONY: all clean test test-verbose install uninstall
 
@@ -47,6 +47,10 @@ $(BUILDDIR)/ArgParser.o: $(BUILDDIR)/Err.o
 
 # RopeTool and RopeTest both import Ropes, so they need its symbol file too.
 $(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest: $(BUILDDIR)/Ropes.o
+
+# RopeTables imports Ropes, and RopeTablesTest both.
+$(BUILDDIR)/RopeTables.o: $(BUILDDIR)/Ropes.o
+$(BUILDDIR)/RopeTablesTest: $(BUILDDIR)/RopeTables.o
 
 
 $(BUILDDIR)/%: %.Mod | $(BUILDDIR)

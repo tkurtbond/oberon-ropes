@@ -1,7 +1,8 @@
 # AGENTS.md
 
 Working notes for an agent in this repo, which holds `Ropes.Mod`,
-`RopeTest.Mod` and `RopeTool.Mod`, Oberon-2 modules built with voc
+`RopeTest.Mod` and `RopeTool.Mod`, and `RopeTables.Mod` (hash tables
+keyed by ropes) and its `RopeTablesTest.Mod`, Oberon-2 modules built with voc
 (Vishap Oberon). They moved here from `~/Repos/Oberon/oberon-tools`.
 `RopeTool` imports `ArgParser`, which is shared between repos and
 lives in `VOC_OBERON_MODULES` (see below), as does `Err`, which
@@ -14,10 +15,10 @@ several of that port's additions have been ported back here. Its
 ## Build / test
 
 ```sh
-make                 # RopeTool and RopeTest, with voc
+make                 # RopeTool, RopeTest and RopeTablesTest, with voc
 make test            # build, then run tests/*.test; ends "N ok, M failed"
-make install         # copy Ropes.Mod to the first directory in VOC_OBERON_MODULES
-make uninstall       # remove it from there
+make install         # copy Ropes.Mod and RopeTables.Mod to the first directory in VOC_OBERON_MODULES
+make uninstall       # remove them from there
 make -f pocGNUmakefile test-poc   # build with the installed poc in poc-build/, then test
 make -f pocGNUmakefile install    # build the poc libraries ropes and ropesutf8 (-O2 and -OC, with and without -g) into POCLIBDIR
 make -f pocGNUmakefile test-utf8  # RopesUtf8Test, then its output against the Ada ova_fmt's (part of test-poc)
@@ -46,13 +47,15 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   `~/Repos/Oberon/ArgParser`; change them there, run `make test` and
   `make install` there, then rebuild and test the repos that use them,
   `oberon-tools` too.
-- **After changing `Ropes.Mod`, run `make test`, then `make install`**,
-  so other repos that get `Ropes.Mod` from `VOC_OBERON_MODULES` see the
-  change. `make install` compiles `Ropes.Mod` first and doesn't need
+- **After changing `Ropes.Mod` or `RopeTables.Mod`, run `make test`,
+  then `make install` and `make -f pocGNUmakefile install`**, so other
+  repos that get them from `VOC_OBERON_MODULES` or the `ropes` library
+  see the change. `make install` compiles them first and doesn't need
   ArgParser. A `.Mod` here takes priority over the installed one, so
-  this repo always builds its own `Ropes.Mod`.
-- **`make uninstall` removes only `Ropes.Mod`** from the first
-  directory in `VOC_OBERON_MODULES`, and succeeds if it is already gone.
+  this repo always builds its own.
+- **`make uninstall` removes only `Ropes.Mod` and `RopeTables.Mod`**
+  from the first directory in `VOC_OBERON_MODULES`, and succeeds if
+  they are already gone.
   Like `make clean` and `make install`, it doesn't need ArgParser.
   `make clean` never touches `VOC_OBERON_MODULES`: it removes only
   `voc-build/`, which holds `ArgParser`'s and `Err`'s build files too.
@@ -69,7 +72,8 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   that a library on the library path has, so the programs take Ropes
   from the library built in `poc-build/lib/`, which comes first on the
   library path, and the makefile unexports `POC_LIBRARY_PATH`. poc warns
-  that this hides the installed library; that's expected. `install`
+  that this hides the installed library; that's expected. The `ropes`
+  library holds `RopeTables` too, which imports only `Ropes`. `install`
   installs `ropes` in `POCLIBDIR` for `-O2` and `-OC`, with and without
   `-g`, and `uninstall` removes what it wrote. Install again after
   upgrading poc: poc refuses a library another version built. A new
@@ -92,6 +96,8 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
 - **`RopeTest` is the in-process check battery**, printing `ok -` or
   `not ok -` per check and then `N/M tests passed.`.
   `tests/rope-selftest.test` runs it and holds the full check list.
+  `RopeTablesTest` is `RopeTables`' battery, checked against a naive
+  oracle, and `tests/ropetables-selftest.test` holds its list.
 - **Fixtures**: `tests/NAME.test` has the lines `program`, `arg`
   (repeatable; a bare `arg` is an empty argument), optional `env`,
   `dir` and `input`, then `status`, and `output` followed by the
@@ -99,10 +105,10 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   mixed together. The harness ignores trailing white space and voc's
   `Terminated by Halt(N).` lines.
 - **Regenerate fixtures from real runs; never hand-edit one that
-  embeds generated text.** `rope-selftest.test` embeds the check list,
-  and `rope-help.test` and `rope-unknown-command.test` embed
-  `RopeTool`'s usage text. Adding a check or a command means
-  regenerating all three that apply.
+  embeds generated text.** `rope-selftest.test` and
+  `ropetables-selftest.test` embed check lists, and `rope-help.test`
+  and `rope-unknown-command.test` embed `RopeTool`'s usage text.
+  Adding a check or a command means regenerating each that applies.
 - **Build fixture argument lists in Python (`subprocess` with a list),
   not with a shell `eval`**, which collapses spaces inside quoted
   arguments.
@@ -137,9 +143,11 @@ documentation.
 - **`Out.String` stops at the first 0X.** Leaves have no terminator
   and may contain 0X, so write them with `Out.Char` or
   `Files.WriteBytes`.
-- **A voc runtime trap (an index out of range, or a NIL dereference)
-  exits with status 254 (`Halt(-2)`)**, and is distinct from a
-  module's own `HALT(1)`. A fixture's `status` line tells them apart.
+- **A voc runtime trap exits with a status of its own**: an index out
+  of range with 254 (`Halt(-2)`), a NIL dereference with 246
+  (`Halt(-10)`), and a failed `ASSERT(c, n)` with `n`. Each is distinct
+  from a module's own `HALT(1)`. A fixture's `status` line tells them
+  apart.
 - **A procedure must be declared before it is used**. There are no
   forward calls without a `^` forward declaration, so a shared helper
   such as `LowerChar` goes above its first caller.
@@ -201,7 +209,7 @@ documentation.
 - **Prove a new check can fail.** Plant the bug it targets and watch
   it fail. **Count a trap as caught**: look at the exit status, not
   only for `not ok` lines, because a planted bug often shows up as
-  `Halt(-2)`.
+  `Halt(-2)` or `Halt(-10)`.
 - **Test several tree shapes.** Use left-deep, right-deep and
   `Balance`d trees built from leaves longer than `ShortLeafLength`,
   since shorter ones merge. A left-deep forward walk keeps only leaves

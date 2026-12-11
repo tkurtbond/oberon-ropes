@@ -1,0 +1,46 @@
+# RopeTablesTest's full check suite: RopeTables against a naive oracle
+# (its entries in order, and a rank for each that says which entry of a
+# key Find should see), through Put, Add, Delete, Remove and Clear, the
+# growth through prime bucket counts, removal during iteration, and
+# Lookup through a chain of parents.  Status 0 and every check "ok".
+program RopeTablesTest
+status 0
+output
+ok - a new table is empty
+ok - a new table has 13 buckets
+ok - Find and Lookup in an empty table
+ok - Find and Lookup in a NIL table give NIL
+ok - Delete from an empty table
+ok - a mix of operations on a single key agrees with the oracle
+ok - the load stays within three quarters of the buckets
+ok - a mix of operations on 50 keys agrees with the oracle
+ok - the load stays within three quarters of the buckets
+ok - a mix of operations on 3000 keys agrees with the oracle
+ok - the load stays within three quarters of the buckets
+ok - 5000 keys put: the table agrees after each growth
+ok - the buckets grow 13, 31, 61, ... 8191
+ok - the load stays within three quarters while growing
+ok - shadowed entries stay shadowed through growth
+ok - deleting the shadowing entries shows the old ones
+ok - Add: the last added entry is visible
+ok - Remove of a shadowed entry leaves the visible one
+ok - Put replaces the visible entry, not the shadowed ones
+ok - Delete shows each shadowed entry in turn
+ok - until there are none
+ok - Put of a key there replaces it in its place
+ok - the replaced entry leaves the table and keeps its Next
+ok - a replaced entry can go into a table again
+ok - Remove of an entry in no table does nothing
+ok - Remove of the entry a loop is at
+ok - Delete of the entry a loop is at
+ok - Remove of every entry, at it
+ok - Clear empties a table and keeps its parent
+ok - Clear takes every entry out
+ok - entries cleared can go into a table again
+ok - a chain of parents
+ok - Lookup finds a key in the nearest table that has it
+ok - Lookup from the innermost table
+ok - Find looks only in the table itself
+ok - Lookup after deleting from the middle table
+ok - Lookup from the outermost table
+37/37 tests passed.
