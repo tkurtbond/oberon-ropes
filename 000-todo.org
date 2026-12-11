@@ -1,2 +1,6 @@
-* TODO Check how the oberon-2 programs that use Ropes have extend it for convenience.
+* DONE Check how the oberon-2 programs that use Ropes have extend it for convenience.
+  CLOSED: [2026-12-11 Fri]
 For exmaple: pobesm2_fmt2 and besm2_cb_po both have Besm2Text.Mod.
+
+Already done as PLAN.md's Enhancement E1 (2026-12-10).  What was left
+over is now planned as E2 (a growable list of ropes) and E3 (RopeTables).

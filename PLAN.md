@@ -397,6 +397,7 @@ Progress. Each repo's own PLAN.md records the details:
 - **Rope-keyed hash table.** `PicTables.Mod` has nothing specific to
   pic in it, and podoc defines `Bucket(Hash(key) MOD Size)` six times.
   Move it to a sibling module, `RopeTables`, rather than into Ropes.
+  Planned as Enhancement E3.
 - **UTF-8 case mapping: `RopesUtf8`, beside Ropes** (decided by the
   user, 2026-12-10) [done, 2026-12-10; "As built" below]. It exists 6 times in podoc (the rope → buffer →
   Utf8Strings → rope pattern) and as Latin-1 folding in OVA and BESM2,
@@ -485,6 +486,74 @@ Progress. Each repo's own PLAN.md records the details:
 - **Roman numerals**: 4 copies in podoc. They belong in `PdShared`.
 - **Output sinks** (`Besm2Out`, `OvaOut`) already write leaves through
   `IterateChunks`. They are fine where they are.
+
+### Enhancement E2: A growable list of ropes
+
+Not started. Found on 2026-12-11, when the user's TODO to check how
+the programs extend Ropes turned out to be E1 already done, except
+for this.
+
+Five modules define the same growable list of ropes: `Besm2Text` (in
+obesm2_fmt2, pobesm2_fmt2 and besm2_cg_po) and `OvaText` (in
+ova_fmt_po and ova_cg_po). Each is a record of `items-: Pieces` and
+`n-: INTEGER`, with `Clear`, `Append`, which starts at 8 and doubles,
+and `Join`, which already calls `Ropes.Join`. mppic's
+`PicParser.AddName` grows a `POINTER TO ARRAY OF Ropes.Rope` the same
+way. Other growable arrays in these programs hold something else and
+stay where they are: `PdShared.AddPiece` (blocks),
+`Besm2Entities.Add` (entities) and PicParser's `sprintf` arguments
+(reals).
+
+- Add an exported record, such as `PieceList* = RECORD items-:
+  Pieces; n-: LONGINT END`, with `ClearList*`, `AppendPiece*`, and
+  perhaps `JoinList*` and `SortList*` built on `Join` and `Sort`. Choose
+  the names when doing it. `Pieces` and `n` stay usable with
+  `Join`, `JoinRope` and `Sort` directly.
+- **voc shares the array when a record holding a `POINTER TO ARRAY` is
+  assigned** (AGENTS.md). After `b := a`, appending to one list
+  overwrites the other's spare slots until one of them grows. Say so
+  in the comment, and add a `CopyList` if a caller needs a real copy.
+- A local `List` isn't initialized under voc, so `ClearList` stays
+  required before first use, as `Clear` is now.
+- `RopeTest` checks: growth past 8, 16 and so on, items kept in
+  order, NIL items allowed, `Clear` after use, and `Join` and `Sort` over
+  the list. `RopeTool` can't build a list from one string any more
+  usefully than `join` already does, so it needs no new command
+  unless one turns out to be worth having.
+- Then migrate the five `Text` modules: `List`, `Clear`, `Append` and
+  `Join` become aliases or thin wrappers, as the rest of `Besm2Text`
+  already is. Also migrate `PicParser.AddName`. obesm2_fmt2 is built
+  with voc, so it uses the voc-installed `Ropes.Mod`. The others need
+  `make -f pocGNUmakefile install` first.
+
+### Enhancement E3: `RopeTables`, a hash table keyed by ropes
+
+Not started. Planned in E1 ("Not for Ropes") as a module beside Ropes,
+not part of it.
+
+- Start from mppic's `PicTables.Mod` (165 lines), which has nothing
+  pic-specific in it. It uses open hashing with `Ropes.Hash` and
+  doubles its buckets above three quarters full. It keeps the order
+  entries were put in (`First`, `Next`). Callers extend `EntryDesc`
+  for their entries. A table may have a parent, so `Find` looks only
+  in the table itself and `Lookup` also looks in its parents.
+  Operations: `New`, `Find`, `Lookup`, `Put` and `Delete`.
+- podoc has its own fixed-size `Ropes.Hash(key) MOD Size` bucket
+  arrays, seven tables in six modules: `PdMarkdown`, `PdMdWriter`, `PdOrg`,
+  `PdOrgInline`, `PdRst` (two tables) and `PdRstInline`. Check
+  each before migrating it. Some may need lookup without regard to
+  case (`HashNoCase`), or a key that isn't the whole rope, which a
+  `RopeTables` would need to support or leave to the caller.
+- It builds with both voc and poc, as `Ropes` does, so it goes in the
+  `GNUmakefile` (with `install` and `uninstall`), and in
+  `pocGNUmakefile` as part of the `ropes` library or as a third
+  library. Decide which when doing it.
+- Its own test battery, built as `RopeTest` and `RopesUtf8Test` are,
+  against a naive oracle (a linear list) over many puts, deletes and
+  lookups. Include growth, deletion during iteration, and parent
+  chains.
+- Then migrate mppic, so that `PicTables` goes or becomes a thin
+  wrapper, and podoc's tables, one repo at a time, as in E1.4.
 
 ## Bug Fixes
 
