@@ -14,7 +14,7 @@
 # AppendString/PrependString, FromInt, MatchAt/HasPrefix/HasSuffix
 # and ToChars -- and ParseInt, Join/JoinRope, CatSep, ReplaceAll,
 # Lines, PadLeft/PadRight, the Builder, Utf8Length, LongestRun,
-# CollapseBlanks, Enclose, Wrap and Sort, and huge-length clamping
+# CollapseBlanks, Enclose, Wrap, Sort and PieceList, and huge-length clamping
 # in Substring and Remove.
 program RopeTest
 status 0
@@ -345,5 +345,14 @@ ok - Wrap: a measure of Utf8Length counts characters, not bytes
 ok - Sort: 1 to 40 pieces, every from and n, sorted by key, stable, and nothing outside the range moved
 ok - Sort: words by Compare
 ok - Sort: NIL does nothing
+ok - ClearList: no items
+ok - JoinList: empty list is NIL
+ok - SortList: empty list does nothing
+ok - AppendPiece: 0 to 70 pieces, NILs among them, kept in order past 8, 16, 32 and 64
+ok - JoinList: 0 to 40 pieces, the same as Join over an array of them
+ok - ClearList: a full list is emptied
+ok - ClearList: then AppendPiece starts again
+ok - PieceList: an assigned copy shares the array but keeps its own n
+ok - SortList: 1 to 40 pieces, the same order as Sort, spare slots untouched
 
-326/326 tests passed.
+335/335 tests passed.

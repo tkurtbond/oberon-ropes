@@ -2041,6 +2041,83 @@ BEGIN
   Check(TRUE, "Sort: NIL does nothing")
 END CheckSort;
 
+(* The piece a PieceList check puts in place i: NIL at every seventh
+   place, so empty items are kept too, and otherwise the place's
+   number. *)
+PROCEDURE ListPiece(i: LONGINT): Ropes.Rope;
+BEGIN
+  IF i MOD 7 = 3 THEN RETURN NIL ELSE RETURN Ropes.FromInt(i) END
+END ListPiece;
+
+(* Whether l holds ListPiece(0 .. n-1), in order, against a Fetch-free
+   Equal per item. *)
+PROCEDURE ListHolds(l: Ropes.PieceList; n: LONGINT): BOOLEAN;
+  VAR i: LONGINT; ok: BOOLEAN;
+BEGIN
+  ok := (l.n = n) & ((n = 0) OR (l.items # NIL) & (LEN(l.items^) >= n));
+  i := 0;
+  WHILE ok & (i < n) DO
+    ok := Ropes.Equal(l.items[i], ListPiece(i)) & ((l.items[i] = NIL) = (i MOD 7 = 3));
+    INC(i)
+  END;
+  RETURN ok
+END ListHolds;
+
+PROCEDURE CheckPieceList;
+  VAR l, b: Ropes.PieceList; p: Ropes.Pieces; m, i: LONGINT; ok, grew: BOOLEAN;
+BEGIN
+  Ropes.ClearList(l);
+  Check((l.items = NIL) & (l.n = 0), "ClearList: no items");
+  Check(Ropes.JoinList(l, ",") = NIL, "JoinList: empty list is NIL");
+  Ropes.SortList(l, RopeLess);
+  Check(l.n = 0, "SortList: empty list does nothing");
+  ok := TRUE;
+  FOR m := 0 TO 70 DO
+    Ropes.ClearList(l);
+    FOR i := 0 TO m - 1 DO
+      Ropes.AppendPiece(l, ListPiece(i));
+      ok := ok & ListHolds(l, i + 1)
+    END;
+    ok := ok & ListHolds(l, m)
+  END;
+  Check(ok, "AppendPiece: 0 to 70 pieces, NILs among them, kept in order past 8, 16, 32 and 64");
+  ok := TRUE;
+  FOR m := 0 TO 40 DO
+    Ropes.ClearList(l);
+    NEW(p, m + 1);
+    FOR i := 0 TO m - 1 DO Ropes.AppendPiece(l, ListPiece(i)); p[i] := ListPiece(i) END;
+    ok := ok & Ropes.Equal(Ropes.JoinList(l, ", "), Ropes.Join(p, 0, m, ", "))
+         & Ropes.Equal(Ropes.JoinList(l, ""), Ropes.Join(p, 0, m, ""))
+  END;
+  Check(ok, "JoinList: 0 to 40 pieces, the same as Join over an array of them");
+  Ropes.ClearList(l);
+  FOR i := 0 TO 20 DO Ropes.AppendPiece(l, ListPiece(i)) END;
+  Ropes.ClearList(l);
+  Check((l.items = NIL) & (l.n = 0), "ClearList: a full list is emptied");
+  Ropes.AppendPiece(l, Ropes.FromString("x"));
+  Ropes.AppendPiece(l, Ropes.FromString("y"));
+  Check((l.n = 2) & StrEq(Ropes.JoinList(l, "+"), "x+y"), "ClearList: then AppendPiece starts again");
+  b := l;
+  Ropes.AppendPiece(b, Ropes.FromString("z"));
+  Check((l.n = 2) & StrEq(Ropes.JoinList(l, "+"), "x+y") & StrEq(Ropes.JoinList(b, "+"), "x+y+z")
+        & (l.items = b.items), "PieceList: an assigned copy shares the array but keeps its own n");
+  ok := TRUE; grew := FALSE;
+  FOR m := 1 TO 40 DO
+    Ropes.ClearList(l);
+    NEW(p, m);
+    FOR i := 0 TO m - 1 DO
+      p[i] := Ropes.Cat(Ropes.FromChar(CHR(ORD("a") + (i * 7) MOD 5)), Ropes.FromInt(i));
+      Ropes.AppendPiece(l, p[i])
+    END;
+    Ropes.SortList(l, FirstLess);
+    Ropes.Sort(p, 0, m, FirstLess);
+    ok := ok & (l.n = m);
+    FOR i := 0 TO m - 1 DO ok := ok & (l.items[i] = p[i]) END;
+    grew := grew OR (LEN(l.items^) > m)
+  END;
+  Check(ok & grew, "SortList: 1 to 40 pieces, the same order as Sort, spare slots untouched")
+END CheckPieceList;
+
 PROCEDURE Summary;
 BEGIN
   Out.Ln;
@@ -2105,5 +2182,6 @@ BEGIN
   CheckCollapseBlanks;
   CheckWrap;
   CheckSort;
+  CheckPieceList;
   Summary
 END RopeTest.

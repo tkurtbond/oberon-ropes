@@ -8,7 +8,12 @@ Oberon)](https://github.com/vishapoberon/compiler) or [poc
 (Peaseblossom
 Oberon)](https://github.com/tkurtbond/peaseblossom). `RopeTest.Mod` is
 its in-process self-test, and `RopeTool.Mod` is a command-line demo
-with a command for each exported operation.
+with a command for each exported operation whose arguments can be
+given as strings.
+
+`Ropes.Mod` also has `PieceList`, a list of ropes that grows as they
+are added (`ClearList`, `AppendPiece`), for a program that collects
+pieces and then joins (`JoinList`) or sorts (`SortList`) them.
 
 `RopesUtf8.Mod` maps a rope's case as UTF-8 (`Lower`, `Upper`, `Fold`,
 `CompareFold`, `EqualFold`), with simple Unicode case mapping from

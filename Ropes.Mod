@@ -57,7 +57,8 @@ MODULE Ropes;
    Measure type, and Sort with its Less type; then WrapSet,
    PadLeftMeasured and PadRightMeasured, which measure as Wrap does;
    then HasPrefixRope, HasSuffixRope and MatchAtRope, for a prefix that
-   is already a rope.
+   is already a rope; then PieceList, a list of ropes that grows, with
+   ClearList, AppendPiece, JoinList and SortList.
 
    FromChars and FromSubchars are FromString and FromSubstring for a big
    buffer: they take it by reference, where a value open array is copied
@@ -177,6 +178,23 @@ TYPE
 
   (* The result of SplitArray: one entry per piece, in order. *)
   Pieces* = POINTER TO ARRAY OF Rope;
+
+  (* A list of ropes that grows as they are added: items[0 .. n-1], any
+     of which may be NIL, the empty rope.  The slots of items past n are
+     spare.  ClearList one before its first use, then add to it with
+     AppendPiece, the only way to change it: items and n are read-only
+     outside this module.  items is an ordinary Pieces, for Join,
+     JoinRope, Sort and the rest, with n as their count.
+
+     A record holding a pointer, so assigning one list to another shares
+     the array, in voc and poc alike: after b := a, AppendPiece(b, r)
+     may write r into a spare slot of a's array, which a then sees if it
+     is appended to in turn, until one of them grows into a new array.
+     Give each list its own AppendPiece calls, or build a copy. *)
+  PieceList* = RECORD
+    items-: Pieces;
+    n-: LONGINT
+  END;
 
   (* For Sort: whether a must come before b.  Sort is stable, so it must
      be a strict order: FALSE when a and b are equivalent. *)
@@ -2418,6 +2436,49 @@ BEGIN
   NEW(tmp, LEN(p^));
   MergeSort(p, tmp, from, from + n, less)
 END Sort;
+
+(* --- Piece lists --- *)
+
+(* Makes l an empty list, letting go of its array.  Needed before a
+   list's first use: voc does not zero a local variable's n. *)
+PROCEDURE ClearList*(VAR l: PieceList);
+BEGIN
+  l.items := NIL; l.n := 0
+END ClearList;
+
+(* Adds r, which may be NIL, at the end of l.  Starts l with room for 8,
+   and doubles it when it is full, so adding n pieces costs O(n) all
+   told.  HALTs rather than let the doubled size overflow LONGINT, as
+   AddLen does.  An l whose items is NIL is taken as empty, whatever its
+   n says. *)
+PROCEDURE AppendPiece*(VAR l: PieceList; r: Rope);
+  VAR t: Pieces; i: LONGINT;
+BEGIN
+  IF l.items = NIL THEN
+    NEW(l.items, 8); l.n := 0
+  ELSIF l.n = LEN(l.items^) THEN
+    IF l.n > MAX(LONGINT) DIV 2 THEN HALT(1) END;
+    NEW(t, 2 * l.n);
+    FOR i := 0 TO l.n - 1 DO t[i] := l.items[i] END;
+    l.items := t
+  END;
+  l.items[l.n] := r; INC(l.n)
+END AppendPiece;
+
+(* l's pieces with sep, up to its 0X, between each two: Join(l.items, 0,
+   l.n, sep).  NIL for an empty list. *)
+PROCEDURE JoinList*(l: PieceList; sep: ARRAY OF CHAR): Rope;
+BEGIN
+  RETURN Join(l.items, 0, l.n, sep)
+END JoinList;
+
+(* Sorts l's pieces into the order less gives, stably: Sort(l.items, 0,
+   l.n, less).  l is a value parameter, but its items are sorted in
+   place, so the caller's list is sorted. *)
+PROCEDURE SortList*(l: PieceList; less: Less);
+BEGIN
+  Sort(l.items, 0, l.n, less)
+END SortList;
 
 (* --- Input and output --- *)
 

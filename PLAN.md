@@ -489,7 +489,8 @@ Progress. Each repo's own PLAN.md records the details:
 
 ### Enhancement E2: A growable list of ropes
 
-Not started. Found on 2026-12-11, when the user's TODO to check how
+Ropes part done 2026-12-11 (see "E2 As built"); the apps' migration
+is next. Found on 2026-12-11, when the user's TODO to check how
 the programs extend Ropes turned out to be E1 already done, except
 for this.
 
@@ -517,8 +518,8 @@ TYPE
 
 PROCEDURE ClearList*(VAR l: PieceList);
 PROCEDURE AppendPiece*(VAR l: PieceList; r: Rope);
-PROCEDURE JoinList*(VAR l: PieceList; sep: ARRAY OF CHAR): Rope;
-PROCEDURE SortList*(VAR l: PieceList; less: Less);
+PROCEDURE JoinList*(l: PieceList; sep: ARRAY OF CHAR): Rope;
+PROCEDURE SortList*(l: PieceList; less: Less);
 ```
 
 - **A record, not a pointer, with the fields named `items-` and
@@ -535,10 +536,12 @@ PROCEDURE SortList*(VAR l: PieceList; less: Less);
   `Append` does. It HALTs rather than let the doubled size wrap
   `LONGINT`, as `AddLen` does. Items may be NIL, the empty rope.
 - `JoinList` is `Join(l.items, 0, l.n, sep)`, NIL for an empty list.
-  `SortList` is `Sort(l.items, 0, l.n, less)`, stable. `l` is a `VAR`
-  parameter only to avoid copying the record. Neither changes `l`
-  except for `SortList`'s order. `l.items` also works with `Join`,
-  `JoinRope` and `Sort` directly.
+  `SortList` is `Sort(l.items, 0, l.n, less)`, stable. Both take `l`
+  by value: the record is only a pointer and a count, and a `VAR`
+  parameter would refuse a list exported read-only, such as
+  pobesm2_fmt2's `Besm2Cli.files`. `SortList` still sorts the
+  caller's list, because the copy shares its array. `l.items` also
+  works with `Join`, `JoinRope` and `Sort` directly.
 - **Assigning a list shares its array**, in voc and in poc alike:
   copying a record copies its pointer, not the array it points to
   (checked with both compilers, 2026-12-11). After `b := a`, appending
@@ -547,18 +550,43 @@ PROCEDURE SortList*(VAR l: PieceList; less: Less);
   migration, check whether any app assigns a list. Add `CopyList*` if
   one needs a real copy.
 - **A local list must be cleared before its first use**, because voc
-  doesn't zero local variables.
+  doesn't zero local variables. `AppendPiece` takes a list whose
+  `items` is NIL as empty, whatever its `n` says, as the apps'
+  `Append` does; with voc's `-p`, on by default, a local pointer
+  starts NIL, so a list nobody cleared still starts empty, but
+  `ClearList` is the documented way.
 
 #### E2 Tests
 
 - `RopeTest` checks against a plain array oracle. It checks growth
-  past 8, 16 and 32, that the order is kept, NIL items, `ClearList`
+  past 8, 16, 32 and 64, that the order is kept, NIL items, `ClearList`
   and appending again, and `JoinList` and `SortList` against `Join`
   and `Sort` on the same pieces.
 - Prove that a check fails, for instance with a growth that drops the
   last item.
 - No `RopeTool` command. A list built from arguments is what `join`
   already does.
+
+#### E2 As built
+
+Done 2026-12-11, as designed above:
+
+- `PieceList`, `ClearList`, `AppendPiece`, `JoinList` and `SortList`
+  in `Ropes.Mod`, after `Sort`, under "Piece lists". The module
+  comment and README name them.
+- `RopeTest`'s `CheckPieceList`, nine checks: an empty list; 0 to 70
+  appends, every seventh a NIL, checked against the expected pieces
+  after each append, so growth past 8, 16, 32 and 64 is covered;
+  `JoinList` against `Join` over an array of the same pieces, for 0
+  to 40 of them; `ClearList` on a full list and appending again; an
+  assigned copy sharing the array but keeping its own `n`; and
+  `SortList` against `Sort` for 1 to 40 pieces, with spare slots.
+- Planted bugs, each caught: a growth that copied one item too few
+  (two `not ok`, then `Fetch`'s HALT on the missing item), `JoinList`
+  dropping the last piece (three `not ok`), and `SortList` starting
+  at 1 (`Fetch`'s HALT on a spare NIL slot).
+- A check that `AppendPiece` takes a list with NIL `items` as empty
+  couldn't be written from outside: `items` is read-only there.
 
 #### E2 Migration
 
