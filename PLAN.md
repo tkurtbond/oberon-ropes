@@ -545,9 +545,11 @@ not part of it.
   case (`HashNoCase`), or a key that isn't the whole rope, which a
   `RopeTables` would need to support or leave to the caller.
 - It builds with both voc and poc, as `Ropes` does, so it goes in the
-  `GNUmakefile` (with `install` and `uninstall`), and in
-  `pocGNUmakefile` as part of the `ropes` library or as a third
-  library. Decide which when doing it.
+  `GNUmakefile` (with `install` and `uninstall`). In `pocGNUmakefile`
+  it goes into the `ropes` library (the user, 2026-12-11): it imports
+  only `Ropes`, as `PicTables` does, so it adds no dependency, unlike
+  `RopesUtf8`. If it ever needs another library, this should be
+  decided again.
 - Its own test battery, built as `RopeTest` and `RopesUtf8Test` are,
   against a naive oracle (a linear list) over many puts, deletes and
   lookups. Include growth, deletion during iteration, and parent
