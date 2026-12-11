@@ -26,10 +26,11 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
 ```
 
 - The `GNUmakefile` builds a library module with `voc -f -s` and a
-  program with `voc -f -m`, in `voc-build/`, where it symlinks the
-  sources. voc has no option for where its output goes, so all of it,
-  each module's `.sym`, `.c`, `.h` and `.o` and the programs, lands
-  there and not beside the sources. `tests/run-tests.sh` runs the
+  program with `voc -f -m`, in `voc-build/`: voc has no option for
+  where its output goes, so it runs there and is given each source by
+  its absolute path, as in ArgParser and oberon-tools. Each module's
+  `.sym`, `.c`, `.h` and `.o`, and the programs, land there and not
+  beside the sources. `tests/run-tests.sh` runs the
   programs from `voc-build/` unless `BINDIR` says otherwise.
 - A new module that a program imports needs a
   `$(BUILDDIR)/Program: $(BUILDDIR)/Module.o` line in the
@@ -39,8 +40,8 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
 - **Shared modules such as `ArgParser.Mod` and `Err.Mod` are not in
   this repo.** The `GNUmakefile` finds them through `vpath` in
   `VOC_OBERON_MODULES`, a colon-separated list of directories (default
-  `/usr/local/sw/versions/oberon/voc/include`), symlinks them into
-  `voc-build/`, and voc builds them there, `Err` before `ArgParser`. If one
+  `/usr/local/sw/versions/oberon/voc/include`), and voc builds them
+  in `voc-build/`, `Err` before `ArgParser`. If one
   is missing, make stops and says so. Both are in their own repo,
   `~/Repos/Oberon/ArgParser`; change them there, run `make test` and
   `make install` there, then rebuild and test the repos that use them,
@@ -57,7 +58,7 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   `voc-build/`, which holds `ArgParser`'s and `Err`'s build files too.
 - **`pocGNUmakefile` builds the programs with the installed poc**
   (`POC` for another) in `poc-build/`, where the sources are
-  symlinked, as voc's are in `voc-build/`. Keeping the two apart
+  symlinked, while voc builds in `voc-build/`. Keeping the two apart
   stops poc's symbol files from overwriting voc's, and stops poc from
   taking voc's generated `.c` files for modules' C parts. poc
   takes `Files`, `In`, `Out` and `Err` from its runtime library. It

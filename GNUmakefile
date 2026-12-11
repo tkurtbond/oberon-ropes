@@ -2,18 +2,17 @@ VOC=voc
 VOCFLAGS=-f
 VOCMAIN=-m
 
-# voc builds in voc-build/, where the sources it needs are symlinked: voc
-# has no option for where its output goes, and writes each module's .sym,
-# .c, .h and .o, and the programs, in the directory it runs in.  Keeping
-# them out of the sources keeps them apart from poc's, in poc-build/ (see
-# pocGNUmakefile).
+# voc writes everything it builds - each module's .sym, .c, .h and .o, and
+# the programs - in the current directory, and has no option for another,
+# so it runs in BUILDDIR, given each source by its absolute path, as in
+# ArgParser and oberon-tools.  That keeps it all out of the sources and
+# apart from poc's, in poc-build/ (see pocGNUmakefile).
 BUILDDIR = voc-build
 
 # Modules shared between repos, such as ArgParser.Mod, are in the
 # directories in VOC_OBERON_MODULES (separated by colons), not here.  make
-# finds them through vpath and symlinks them into voc-build/ too, so voc
-# builds them there, next to the programs that import them.  A .Mod here
-# overrides one there.
+# finds them through vpath, and voc builds them in BUILDDIR, next to the
+# programs that import them.  A .Mod here overrides one there.
 VOC_OBERON_MODULES ?= /usr/local/sw/versions/oberon/voc/include/
 vpath %.Mod $(VOC_OBERON_MODULES)
 
@@ -34,16 +33,10 @@ PROGRAMS=RopeTool RopeTest
 
 .PHONY: all clean test test-verbose install uninstall
 
-# Keep the symlinks to the sources instead of deleting them as intermediates.
-.SECONDARY:
-
 all: $(addprefix $(BUILDDIR)/,$(PROGRAMS))
 
 $(BUILDDIR):
 	mkdir -p $@
-
-$(BUILDDIR)/%.Mod: %.Mod | $(BUILDDIR)
-	ln -sf $(abspath $<) $@
 
 # RopeTool imports ArgParser, so it needs its symbol file (built along with
 # ArgParser.o) and is rebuilt when it changes.
@@ -56,11 +49,11 @@ $(BUILDDIR)/ArgParser.o: $(BUILDDIR)/Err.o
 $(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest: $(BUILDDIR)/Ropes.o
 
 
-$(BUILDDIR)/%: $(BUILDDIR)/%.Mod
-	cd $(BUILDDIR) && $(VOC) $(VOCFLAGS) $(VOCMAIN) $*.Mod
+$(BUILDDIR)/%: %.Mod | $(BUILDDIR)
+	cd $(BUILDDIR) && $(VOC) $(VOCFLAGS) $(VOCMAIN) $(abspath $<)
 
-$(BUILDDIR)/%.o: $(BUILDDIR)/%.Mod
-	cd $(BUILDDIR) && $(VOC) $(VOCFLAGS) -s $*.Mod
+$(BUILDDIR)/%.o: %.Mod | $(BUILDDIR)
+	cd $(BUILDDIR) && $(VOC) $(VOCFLAGS) -s $(abspath $<)
 
 
 # Run the fixtures in tests/ against the programs and report how
