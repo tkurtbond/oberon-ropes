@@ -489,8 +489,8 @@ Progress. Each repo's own PLAN.md records the details:
 
 ### Enhancement E2: A growable list of ropes
 
-Ropes part done 2026-12-11 (see "E2 As built"); the apps' migration
-is next. Found on 2026-12-11, when the user's TODO to check how
+Done 2026-12-11, in Ropes and in every caller (see "E2 As built" and
+"E2 Migration, as done"). Found on 2026-12-11, when the user's TODO to check how
 the programs extend Ropes turned out to be E1 already done, except
 for this.
 
@@ -608,6 +608,25 @@ too. The compilers will find them all.
      replaced at their call sites, and loop variables widened;
    - in mppic, `PicParser.AddName` with its `Relative.names` and `nn`.
    obesm2_fmt2 is built with voc, and the others with poc.
+
+#### E2 Migration, as done
+
+Each repo's tests pass after its change:
+
+- obesm2_fmt2 (088f75c), pobesm2_fmt2 (d3972a2), besm2_cg_po
+  (eb13ba2), ova_fmt_po (1ac2677) and ova_cg_po (a4b2792): `List* =
+  Ropes.PieceList`, with `Clear`, `Append`, `Join` and `SortCI` kept as
+  thin wrappers, so no call site changed. The `INTEGER` indices and
+  counts the compilers flagged became `LONGINT`. Two counts that feed
+  `INTEGER` code stay `INTEGER` through `SHORT`: besm2_cg_po's
+  specialisation count (`Besm2Calc`'s point arithmetic) and its notes
+  browser's line (FLTK's).
+- mppic (d3a10e6): `Relative`'s `names` and `nn` became one
+  `Ropes.PieceList`, and `AddName` and its `Names` type went.
+- Two places assign a list: besm2_cg_po's `Rebuild` (`old :=
+  entity.notes`, then `Clear(entity.notes)`) and mppic's `withX := r`.
+  In both, the list is cleared before anything is appended, so no
+  shared array is written to, and no `CopyList` was needed.
 
 ### Enhancement E3: `RopeTables`, a hash table keyed by ropes
 
