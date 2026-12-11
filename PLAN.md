@@ -475,6 +475,10 @@ Progress. Each repo's own PLAN.md records the details:
       there are 16 new named checks: 47 in all. Planting a `Drain` that
       wrote only a mapping's first character failed 10 checks, and a
       `LowerFull` mapped simply failed 4.
+    - No Ada cross-check for the `...Full` mappings (the user,
+      2026-12-11). ova_fmt maps simply by decision, so it has nothing
+      to compare against, and pounicode already checks its `...Runes`
+      against its own script that reads the UCD.
 - **Percent encoding/decoding and `Unescape`**, from the Viewer
   modules in both cg_po repos. Low priority. A companion module at
   most.
