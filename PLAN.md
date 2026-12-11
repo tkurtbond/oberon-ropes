@@ -630,8 +630,8 @@ Each repo's tests pass after its change:
 
 ### Enhancement E3: `RopeTables`, a hash table keyed by ropes
 
-Built 2026-12-11 (see "E3 As built"); the migration of mppic and podoc
-is next. Planned in E1 ("Not for Ropes") as a module beside Ropes,
+Done 2026-12-11 (see "E3 As built" and "E3 Migration, as done").
+Planned in E1 ("Not for Ropes") as a module beside Ropes,
 not part of it.
 
 - Start from mppic's `PicTables.Mod` (165 lines), which has nothing
@@ -712,6 +712,35 @@ installed and uninstalled with `Ropes.Mod`) and in the poc library
   `Next`, `Put` losing the chain or counting a replacement, `Lookup`
   ignoring parents, `Clear` keeping owners or size, `Find` of a NIL
   table.
+
+#### E3 Migration, as done
+
+Each repo's tests pass after its change, under both of poc's models:
+
+- mppic (c737b9c): `PicTables` became `RopeTables` in its four users,
+  and `PicTables.Mod` and its test went. Its halt-code table marks 101
+  retired. `make oracle` matched as before: 50 of 52 pictures, the
+  other 2 differing on purpose.
+- podoc (54c3435): all of its fixed 4093-bucket tables, eleven in six
+  modules, more than the seven counted above:
+  - `PdMarkdown`'s four use `Add` and `Find`. Its rollback (`TableAt`)
+    removes what it added newest first, so `Delete` serves where
+    `Remove` was planned.
+  - `PdMdWriter`'s and `PdOrg`'s identifiers use `Clear` or `New` for
+    each document.
+  - `PdOrgInline`'s notes use `Add`, and its anchors `Clear` when
+    backtracking takes them away.
+  - `PdRst`'s four tables: the identifiers, substitutions and
+    citations use `Put`, and the notes hold one entry per ref with its
+    queue.
+  - `PdRstInline`'s reference keys use `Put` and `Delete`.
+
+  No case reached `PdRst`'s queue, so a new case, `rst-note-auto`,
+  covers it. That case gives the same output as pandoc 3.14, and it
+  fails when the queue's head is left in place. The old and the new
+  podoc give identical output on the benchmark inputs of podoc's
+  `performance.md` (48,000 rST titles, 12,000 Org notes, 48,000
+  markdown headers), and take about the same time.
 
 ## Bug Fixes
 
