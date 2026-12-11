@@ -139,7 +139,8 @@ documentation.
   array.** It does not copy it. `LeafWalk`'s stack is one, so a search
   that tries a crossing match on a copy of the walk must use
   `CopyWalk`. Plain assignment corrupts the outer scan. (Ada's record
-  copy was deep, so the Ada port has no equivalent.)
+  copy was deep, so the Ada port has no equivalent.) This is Oberon's
+  record assignment, not a voc quirk: poc shares the array too.
 - A type-bound procedure called through a NIL receiver traps. The
   empty rope is NIL, so `Ropes`' operations are plain procedures
   (`Cat(a, b)`), never `a.Cat(b)`.

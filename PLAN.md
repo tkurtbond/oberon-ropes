@@ -497,34 +497,89 @@ Five modules define the same growable list of ropes: `Besm2Text` (in
 obesm2_fmt2, pobesm2_fmt2 and besm2_cg_po) and `OvaText` (in
 ova_fmt_po and ova_cg_po). Each is a record of `items-: Pieces` and
 `n-: INTEGER`, with `Clear`, `Append`, which starts at 8 and doubles,
-and `Join`, which already calls `Ropes.Join`. mppic's
-`PicParser.AddName` grows a `POINTER TO ARRAY OF Ropes.Rope` the same
-way. Other growable arrays in these programs hold something else and
-stay where they are: `PdShared.AddPiece` (blocks),
-`Besm2Entities.Add` (entities) and PicParser's `sprintf` arguments
-(reals).
+and `Join`, which already calls `Ropes.Join`. `Besm2Text` adds
+`SortCI`, which calls `Ropes.Sort`. mppic's `PicParser.AddName` grows
+a `POINTER TO ARRAY OF Ropes.Rope` the same way. Other growable arrays
+in these programs hold something else and stay where they are:
+`PdShared.AddPiece` (blocks), `Besm2Entities.Add` (entities) and
+PicParser's `sprintf` arguments (reals).
 
-- Add an exported record, such as `PieceList* = RECORD items-:
-  Pieces; n-: LONGINT END`, with `ClearList*`, `AppendPiece*`, and
-  perhaps `JoinList*` and `SortList*` built on `Join` and `Sort`. Choose
-  the names when doing it. `Pieces` and `n` stay usable with
-  `Join`, `JoinRope` and `Sort` directly.
-- **voc shares the array when a record holding a `POINTER TO ARRAY` is
-  assigned** (AGENTS.md). After `b := a`, appending to one list
-  overwrites the other's spare slots until one of them grows. Say so
-  in the comment, and add a `CopyList` if a caller needs a real copy.
-- A local `List` isn't initialized under voc, so `ClearList` stays
-  required before first use, as `Clear` is now.
-- `RopeTest` checks: growth past 8, 16 and so on, items kept in
-  order, NIL items allowed, `Clear` after use, and `Join` and `Sort` over
-  the list. `RopeTool` can't build a list from one string any more
-  usefully than `join` already does, so it needs no new command
-  unless one turns out to be worth having.
-- Then migrate the five `Text` modules: `List`, `Clear`, `Append` and
-  `Join` become aliases or thin wrappers, as the rest of `Besm2Text`
-  already is. Also migrate `PicParser.AddName`. obesm2_fmt2 is built
-  with voc, so it uses the voc-installed `Ropes.Mod`. The others need
-  `make -f pocGNUmakefile install` first.
+#### E2 Design
+
+The names were chosen by the user on 2026-12-11.
+
+```
+TYPE
+  PieceList* = RECORD
+    items-: Pieces;   (* items[0 .. n-1]; the slots past n are spare *)
+    n-: LONGINT
+  END;
+
+PROCEDURE ClearList*(VAR l: PieceList);
+PROCEDURE AppendPiece*(VAR l: PieceList; r: Rope);
+PROCEDURE JoinList*(VAR l: PieceList; sep: ARRAY OF CHAR): Rope;
+PROCEDURE SortList*(VAR l: PieceList; less: Less);
+```
+
+- **A record, not a pointer, with the fields named `items-` and
+  `n-`, as the apps' `List` has them.** Callers read those fields
+  directly: ova_fmt_po alone has about 30 places like
+  `FOR i := 0 TO e.notes.n - 1 DO ... e.notes.items[i]`. So each app
+  makes its `List` an alias, `List* = Ropes.PieceList`, and those
+  places keep their shape. The fields are read-only outside Ropes, so
+  `AppendPiece` is the only way to add.
+- **Plain procedures**, following `Ropes.Mod`'s convention, not
+  type-bound ones.
+- `ClearList` sets `items` to NIL and `n` to 0. `AppendPiece` makes 8
+  slots on the first append and doubles when full, as the apps'
+  `Append` does. It HALTs rather than let the doubled size wrap
+  `LONGINT`, as `AddLen` does. Items may be NIL, the empty rope.
+- `JoinList` is `Join(l.items, 0, l.n, sep)`, NIL for an empty list.
+  `SortList` is `Sort(l.items, 0, l.n, less)`, stable. `l` is a `VAR`
+  parameter only to avoid copying the record. Neither changes `l`
+  except for `SortList`'s order. `l.items` also works with `Join`,
+  `JoinRope` and `Sort` directly.
+- **Assigning a list shares its array**, in voc and in poc alike:
+  copying a record copies its pointer, not the array it points to
+  (checked with both compilers, 2026-12-11). After `b := a`, appending
+  to `b` writes into `a`'s spare slots, and `a` may see them later,
+  until one of the lists grows. Say so in the comment. During the
+  migration, check whether any app assigns a list. Add `CopyList*` if
+  one needs a real copy.
+- **A local list must be cleared before its first use**, because voc
+  doesn't zero local variables.
+
+#### E2 Tests
+
+- `RopeTest` checks against a plain array oracle. It checks growth
+  past 8, 16 and 32, that the order is kept, NIL items, `ClearList`
+  and appending again, and `JoinList` and `SortList` against `Join`
+  and `Sort` on the same pieces.
+- Prove that a check fails, for instance with a growth that drops the
+  last item.
+- No `RopeTool` command. A list built from arguments is what `join`
+  already does.
+
+#### E2 Migration
+
+The apps' `n` is `INTEGER`, 2 bytes in both voc and poc, and
+`PieceList.n` is `LONGINT`, as every count in `Ropes` is. Neither
+compiler accepts an `INTEGER` control variable with a `LONGINT` final
+value (voc: err 113, "incompatible assignment"; poc: "FOR final value
+is not assignment compatible with the control variable", checked
+2026-12-11). So every `FOR i := 0 TO l.n - 1` over a list needs a
+`LONGINT` `i`. Any place that assigns `l.n` to an `INTEGER` needs it
+too. The compilers will find them all.
+
+1. Add it to `Ropes.Mod`, with its checks, `make test`, `make install`
+   and `make -f pocGNUmakefile install`. Update the module comment and
+   README.
+2. Then one repo at a time, running that repo's tests:
+   - in `Besm2Text` and `OvaText`, `List* = Ropes.PieceList`, with
+     `Clear`, `Append`, `Join` and `SortCI` kept as thin wrappers or
+     replaced at their call sites, and loop variables widened;
+   - in mppic, `PicParser.AddName` with its `Relative.names` and `nn`.
+   obesm2_fmt2 is built with voc, and the others with poc.
 
 ### Enhancement E3: `RopeTables`, a hash table keyed by ropes
 
