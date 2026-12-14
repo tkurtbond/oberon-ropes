@@ -21,10 +21,10 @@ vpath %.Mod $(VOC_OBERON_MODULES)
 INSTALLDIR = $(firstword $(subst :, ,$(VOC_OBERON_MODULES)))
 MODULES = Ropes.Mod RopeTables.Mod
 
-# Only the programs need ArgParser, and Err, which ArgParser uses and the
-# ArgParser repo installs with it, so clean, install and uninstall don't
+# Only the programs need ArgParser, and ArgParserHost and Err, which
+# ArgParser uses and the ArgParser repo installs with it, so clean, install and uninstall don't
 # check for them.
-SHARED_MODULES = ArgParser.Mod Err.Mod
+SHARED_MODULES = ArgParser.Mod ArgParserHost.Mod Err.Mod
 ifneq ($(if $(MAKECMDGOALS),$(filter-out clean install uninstall,$(MAKECMDGOALS)),all),)
 $(foreach m,$(SHARED_MODULES),$(if $(wildcard $(addsuffix /$(m),$(subst :, ,$(VOC_OBERON_MODULES)))),,$(error $(m) is not in VOC_OBERON_MODULES ($(VOC_OBERON_MODULES)); run make install in ~/Repos/Oberon/ArgParser)))
 endif
@@ -42,8 +42,9 @@ $(BUILDDIR):
 # ArgParser.o) and is rebuilt when it changes.
 $(BUILDDIR)/RopeTool: $(BUILDDIR)/ArgParser.o
 
-# ArgParser writes its errors to standard error with Err.
-$(BUILDDIR)/ArgParser.o: $(BUILDDIR)/Err.o
+# ArgParser writes its errors to standard error with Err, and finds the
+# width of the terminal with ArgParserHost.
+$(BUILDDIR)/ArgParser.o: $(BUILDDIR)/Err.o $(BUILDDIR)/ArgParserHost.o
 
 # RopeTool and RopeTest both import Ropes, so they need its symbol file too.
 $(BUILDDIR)/RopeTool $(BUILDDIR)/RopeTest: $(BUILDDIR)/Ropes.o
