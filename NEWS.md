@@ -2,7 +2,7 @@
 
 What changed in each release, newest first.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-22)
 
 The first release. A rope is a string kept as a tree of pieces, so that
 joining long strings is cheap and none has a fixed bound. These are
