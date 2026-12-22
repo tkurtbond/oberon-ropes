@@ -14,7 +14,7 @@
 #
 # ArgParser is shared with other repos: RopeTool takes it from the poc
 # library argparser, in $(POCLIBDIR), where make -f pocGNUmakefile install
-# in ~/Repos/Oberon/ArgParser puts it. Files, In, Out, and the Err that
+# in oberon-argparser puts it. Files, In, Out, and the Err that
 # ArgParser uses, come from poc's runtime library, so no Err.Mod is linked
 # into poc-build/.
 #
@@ -27,7 +27,7 @@
 # RopesUtf8 is built only here, as a second library, ropesutf8, since it
 # uses pounicode, which is poc-only: the ropes library and the voc build
 # don't need pounicode. It takes pounicode from the library pounicode in
-# $(POCLIBDIR), where make install in ~/Repos/Oberon/pounicode puts it.
+# $(POCLIBDIR), where make install in pounicode puts it.
 # RopesUtf8Test checks it, and test-poc runs it after the fixtures: its
 # battery, then its hex mode on tests/data/utf8-case.hex, compared with
 # tests/data/utf8-case.expected, which the Ada ova_fmt's
@@ -43,7 +43,7 @@
 #
 # POC selects another poc, by an absolute path, since it runs in poc-build:
 #
-#   make -f pocGNUmakefile POC=$HOME/Repos/Oberon/Peaseblossom/build/bin/poc
+#   make -f pocGNUmakefile POC=$PWD/../Peaseblossom/build/bin/poc
 
 POC ?= poc
 PREFIX ?= $(HOME)/.local
@@ -64,7 +64,7 @@ LIBDIR = $(BUILDDIR)/lib
 PROGRAMS = RopeTool RopeTest RopeTablesTest RopesUtf8Test
 
 UCD ?= /usr/share/unicode/ucd
-UTF8_CASE_CHECK ?= $(HOME)/Repos/RPG/Tools/ova_fmt/obj/test/utf8_case_check
+UTF8_CASE_CHECK ?= $(error set UTF8_CASE_CHECK to ova_fmt's obj/test/utf8_case_check)
 
 # $(call variant-flags,<variant>) gives poc's flags for a variant: O2-g gives
 # -O2 -g.
@@ -79,10 +79,10 @@ POCBIN := $(shell command -v $(POC))
 # size model, -O2. Everything but clean and uninstall needs pounicode, in
 # every variant that install builds.
 ifneq ($(if $(MAKECMDGOALS),$(filter-out clean install uninstall utf8-case-data,$(MAKECMDGOALS)),all),)
-$(if $(wildcard $(POCLIBDIR)/*/O2/argparser.library),,$(error the argparser library is not in $(POCLIBDIR); run make -f pocGNUmakefile install in ~/Repos/Oberon/ArgParser))
+$(if $(wildcard $(POCLIBDIR)/*/O2/argparser.library),,$(error the argparser library is not in $(POCLIBDIR); run make -f pocGNUmakefile install in oberon-argparser))
 endif
 ifneq ($(if $(MAKECMDGOALS),$(filter-out clean uninstall,$(MAKECMDGOALS)),all),)
-$(foreach v,$(VARIANTS),$(if $(wildcard $(POCLIBDIR)/*/$(v)/pounicode.library),,$(error the pounicode library ($(v)) is not in $(POCLIBDIR); run make install in ~/Repos/Oberon/pounicode)))
+$(foreach v,$(VARIANTS),$(if $(wildcard $(POCLIBDIR)/*/$(v)/pounicode.library),,$(error the pounicode library ($(v)) is not in $(POCLIBDIR); run make install in pounicode)))
 endif
 
 .PHONY: all clean test-poc test-verbose install uninstall utf8-case-data

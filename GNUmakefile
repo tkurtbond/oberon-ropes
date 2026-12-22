@@ -13,7 +13,7 @@ BUILDDIR = voc-build
 # directories in VOC_OBERON_MODULES (separated by colons), not here.  make
 # finds them through vpath, and voc builds them in BUILDDIR, next to the
 # programs that import them.  A .Mod here overrides one there.
-VOC_OBERON_MODULES ?= /usr/local/sw/versions/oberon/voc/include/
+VOC_OBERON_MODULES ?= $(HOME)/.local/lib/voc/include
 vpath %.Mod $(VOC_OBERON_MODULES)
 
 # make install copies Ropes.Mod and RopeTables.Mod to the first directory in
@@ -26,7 +26,7 @@ MODULES = Ropes.Mod RopeTables.Mod
 # check for them.
 SHARED_MODULES = ArgParser.Mod ArgParserHost.Mod Err.Mod
 ifneq ($(if $(MAKECMDGOALS),$(filter-out clean install uninstall,$(MAKECMDGOALS)),all),)
-$(foreach m,$(SHARED_MODULES),$(if $(wildcard $(addsuffix /$(m),$(subst :, ,$(VOC_OBERON_MODULES)))),,$(error $(m) is not in VOC_OBERON_MODULES ($(VOC_OBERON_MODULES)); run make install in ~/Repos/Oberon/ArgParser)))
+$(foreach m,$(SHARED_MODULES),$(if $(wildcard $(addsuffix /$(m),$(subst :, ,$(VOC_OBERON_MODULES)))),,$(error $(m) is not in VOC_OBERON_MODULES ($(VOC_OBERON_MODULES)); run make install in oberon-argparser)))
 endif
 
 PROGRAMS=RopeTool RopeTest RopeTablesTest
@@ -81,3 +81,12 @@ uninstall:
 
 clean:
 	-rm -rfv $(BUILDDIR)
+
+# Releases (AGENTS.md, "Making a release"). NEWS.md has a section for each
+# VERSION.
+VERSION := 0.1.0
+DIST_BASE := oberon-ropes
+DIST_BUILD := poc-build
+DIST_TEST = $(MAKE) --no-print-directory test && $(MAKE) --no-print-directory -f pocGNUmakefile test-poc
+DIST_INSTALL :=
+include dist.mk

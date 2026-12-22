@@ -3,11 +3,11 @@
 Working notes for an agent in this repo, which holds `Ropes.Mod`,
 `RopeTest.Mod` and `RopeTool.Mod`, and `RopeTables.Mod` (hash tables
 keyed by ropes) and its `RopeTablesTest.Mod`, Oberon-2 modules built with voc
-(Vishap Oberon). They moved here from `~/Repos/Oberon/oberon-tools`.
+(Vishap Oberon). They moved here from oberon-tools.
 `RopeTool` imports `ArgParser`, which is shared between repos and
 lives in `VOC_OBERON_MODULES` (see below), as does `Err`, which
 `ArgParser` uses to write its errors to standard error. These modules are
-the model for the Ada port at `~/Repos/Ada/Ropes`, and
+the model for the Ada port, <https://github.com/tkurtbond/ada-ropes>, and
 several of that port's additions have been ported back here. Its
 `PLAN.md` has a full entry for each backport: Phases 9, 10, 12, 14,
 26 and 27.
@@ -41,10 +41,10 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
 - **Shared modules such as `ArgParser.Mod` and `Err.Mod` are not in
   this repo.** The `GNUmakefile` finds them through `vpath` in
   `VOC_OBERON_MODULES`, a colon-separated list of directories (default
-  `/usr/local/sw/versions/oberon/voc/include`), and voc builds them
+  `~/.local/lib/voc/include`), and voc builds them
   in `voc-build/`, `Err` before `ArgParser`. If one
   is missing, make stops and says so. Both are in their own repo,
-  `~/Repos/Oberon/ArgParser`; change them there, run `make test` and
+  oberon-argparser; change them there, run `make test` and
   `make install` there, then rebuild and test the repos that use them,
   `oberon-tools` too.
 - **After changing `Ropes.Mod` or `RopeTables.Mod`, run `make test`,
@@ -84,7 +84,7 @@ tests/run-tests.sh -o rope-hash rope-count   # selected fixtures, with their rea
   `Unicode` and `Utf8Strings`, which need poc. Its `...Full` mappings
   need a pounicode with `Utf8Strings.UpperRunes` and the rest. `pocGNUmakefile` builds it as a second
   library, `ropesutf8`, against the `pounicode` library in
-  `POCLIBDIR` (`make install` in `~/Repos/Oberon/pounicode`), so the
+  `POCLIBDIR` (`make install` in pounicode), so the
   `ropes` library doesn't depend on pounicode. `test-utf8` runs
   `RopesUtf8Test`'s battery, then checks its `hex` mode against
   `tests/data/utf8-case.expected`, which the Ada ova_fmt's
@@ -227,3 +227,26 @@ documentation.
   procedure, such as `Map`, can't.
 - **Fix a misleading comment when you spot it**, even in a file the
   current change doesn't otherwise touch.
+
+## Making a release
+
+A release is a signed tag, `vx.y.z`, and a GitHub release with the
+source tarball, `oberon-ropes-x.y.z.tar.gz` (HEAD's tracked files and
+`COMMIT`), `SHA256SUMS` (its SHA-256 sum) and `SHA256SUMS.asc` (that file
+signed with gpg by the user). The version is `VERSION` in the `GNUmakefile`;
+`NEWS.md` has a section for each release, `## x.y.z (yyyy-mm-dd)`,
+newest first. `dist.mk` has the targets. To release:
+
+1. Set `VERSION`, and write its section in `NEWS.md` with the date it is
+   released (until then, `(unreleased)`, which `make dist` refuses).
+2. `make test` and `make -f pocGNUmakefile test-poc` here and on the BSD
+   hosts.
+3. Commit ("oberon-ropes x.y.z") and push, when the user agrees.
+4. `make distcheck`: it makes the tarball and tests it unpacked. The
+   same commit gives the same tarball.
+5. The user signs: `GPG_TTY=$(tty) make dist-sign`, then `git tag -s
+   vx.y.z -m "oberon-ropes x.y.z"` and `git push origin vx.y.z`.
+6. Publish, when the user agrees: `gh release create vx.y.z
+   poc-build/dist/{oberon-ropes-x.y.z.tar.gz,SHA256SUMS,SHA256SUMS.asc}
+   --title "oberon-ropes x.y.z" --notes-file <notes>`, the notes being
+   `NEWS.md`'s section and how to verify (README.md's "Releases").

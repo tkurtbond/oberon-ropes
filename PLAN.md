@@ -61,18 +61,18 @@ for themselves into `Ropes.Mod`.
 
 #### E1 Background
 
-On 2026-12-10, every Oberon project under `~/Repos/Oberon` and
-`~/Repos/RPG/Tools` that imports `Ropes` was surveyed for rope helpers
-that belong in the module itself. Seven projects import it:
+On 2026-12-10, every Oberon project of the user's that imports `Ropes` was
+surveyed for rope helpers that belong in the module itself. Seven projects
+import it:
 
-- `~/Repos/Oberon/podoc`
-- `~/Repos/Oberon/mppic`
-- `~/Repos/RPG/Tools/obesm2_fmt2`, `pobesm2_fmt2` and `besm2_cg_po`.
+- `podoc`
+- `mppic`
+- `obesm2_fmt2`, `pobesm2_fmt2` and `besm2_cg_po`.
   Their shared modules (`Besm2Text`, `Besm2Layout`, `Besm2Out`, ...)
   are copies of each other: identical in `pobesm2_fmt2` and
   `besm2_cg_po`, and older voc forks in `obesm2_fmt2`. So each helper
   below exists three times.
-- `~/Repos/RPG/Tools/ova_fmt_po` and `ova_cg_po`. Their shared modules
+- `ova_fmt_po` and `ova_cg_po`. Their shared modules
   (`OvaText`, `OvaCommon`, `OvaInline`, `OvaOut`, `OvaEntities`) are
   identical, so each helper exists twice.
 
@@ -92,7 +92,8 @@ installed.
 
 Record what was ported and what was skipped, with the reason, in the
 commit message. Where an addition corresponds to something in the Ada
-port (`~/Repos/Ada/Ropes`), note it in that port's `PLAN.md` too.
+port (<https://github.com/tkurtbond/ada-ropes>), note it in that port's
+`PLAN.md` too.
 
 #### Phase E1.1: Fix `Trim` in Ropes itself
 
@@ -741,6 +742,13 @@ Each repo's tests pass after its change, under both of poc's models:
   podoc give identical output on the benchmark inputs of podoc's
   `performance.md` (48,000 rST titles, 12,000 Org notes, 48,000
   markdown headers), and take about the same time.
+
+### Enhancement E4: The first release (Open)
+
+The user's choices (2026-12-22, `#1b #2a #3a #4a`): a first release,
+0.1.0, before those of the programs that use it, with a signed source
+archive, `NEWS.md` and a signed tag (AGENTS.md, "Making a release"), and
+with no person's paths or host names in the tracked files.
 
 ## Bug Fixes
 
