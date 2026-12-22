@@ -237,8 +237,9 @@ signed with gpg by the user). The version is `VERSION` in the `GNUmakefile`;
 `NEWS.md` has a section for each release, `## x.y.z (yyyy-mm-dd)`,
 newest first. `dist.mk` has the targets. To release:
 
-1. Set `VERSION`, and write its section in `NEWS.md` with the date it is
-   released (until then, `(unreleased)`, which `make dist` refuses).
+1. Write its section in `NEWS.md`, headed `(unreleased)` until the day it
+   is released, which `make dist` refuses; then `make set-version
+   NEW=x.y.z` sets `VERSION` and gives the section the version and date.
 2. `make test` and `make -f pocGNUmakefile test-poc` here and on the BSD
    hosts.
 3. Commit ("oberon-ropes x.y.z") and push, when the user agrees.
